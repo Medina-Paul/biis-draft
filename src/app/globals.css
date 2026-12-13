@@ -1,0 +1,85 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme inline {
+  --font-sans: var(--font-inter), "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font-display: var(--font-quicksand), var(--font-inter), sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+
+  --color-malamig-navy: #002366;
+  --color-malamig-navy-dark: #001847;
+  --color-malamig-blue: #1e73be;
+  --color-malamig-sky: #6ec1e4;
+  --color-malamig-crimson: #c24470;
+  --color-swiss-canvas: #f5f6f8;
+  --color-swiss-surface: #ffffff;
+  --color-swiss-rule: #d8dce3;
+  --color-swiss-ink: #111318;
+  --color-swiss-muted: #525866;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  background-color: #f5f6f8;
+  color: #111318;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Swiss tabular numbers for IDs, dates, counts, coordinates */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Crisp Swiss hairline utilities */
+.swiss-grid-card {
+  background: #ffffff;
+  border: 1px solid #d8dce3;
+}
+
+.swiss-label {
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #525866;
+}
+
+/* Leaflet map override for crisp Swiss integration */
+.leaflet-container {
+  font-family: var(--font-inter), "Helvetica Neue", Arial, sans-serif !important;
+  background: #eef1f5 !important;
+  z-index: 1;
+}
+
+.leaflet-tile-pane {
+  filter: grayscale(72%) contrast(1.04) brightness(1.03);
+}
+
+/* Print-only official Barangay Malamig Blotter Sheet styling */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-sheet {
+    border: none !important;
+    box-shadow: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+}

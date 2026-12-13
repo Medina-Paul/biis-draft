@@ -1,0 +1,1062 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Eye,
+  FileText,
+  ScanLine,
+  ShieldAlert,
+  Upload,
+  X,
+  ZoomIn,
+  ZoomOut,
+} from "lucide-react";
+import { useBiis } from "@/components/BiisProvider";
+import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
+import { findPotentialMatches } from "@/lib/fuzzy-match";
+import {
+  ADJACENT_BARANGAYS,
+  BARANGAY_INFO,
+  COMPLAINT_CATEGORIES,
+  MALAMIG_ZONES,
+} from "@/lib/malamig-zones";
+import type { CaseStatus, TriageTrack } from "@/lib/types";
+
+export default function EncodeBlotterPage() {
+  const router = useRouter();
+  const { entries, settings, addEntry, nextEntryNumber } = useBiis();
+
+  const today = new Date().toISOString().slice(0, 10);
+
+  // Mode: 1:1 manual encoding vs OCR-assisted split screen
+  const [ocrMode, setOcrMode] = useState(false);
+  const [scanPreviewUrl, setScanPreviewUrl] = useState<string>("");
+  const [ocrZoom, setOcrZoom] = useState(1);
+  const [ocrExtractedFlag, setOcrExtractedFlag] = useState(false);
+  const [ocrVerified, setOcrVerified] = useState(false);
+
+  // Exact 1:1 fields matching Barangay Malamig Physical Blotter Form
+  const [dateFiled, setDateFiled] = useState(today);
+  const [logbookRef, setLogbookRef] = useState(`Book 2, p. ${entries.length - 29}`);
+  const [complainantName, setComplainantName] = useState("");
+  const [age, setAge] = useState("");
+  const [sex, setSex] = useState("Female");
+  const [civilStatus, setCivilStatus] = useState("Single");
+  const [complainantAddress, setComplainantAddress] = useState("");
+  const [complainantContact, setComplainantContact] = useState("");
+
+  const [isUnidentified, setIsUnidentified] = useState(false);
+  const [respondentName, setRespondentName] = useState("");
+  const [respondentAddress, setRespondentAddress] = useState("");
+  const [respondentContact, setRespondentContact] = useState("");
+  const [respondentIsResident, setRespondentIsResident] = useState(true);
+
+  const [incidentDate, setIncidentDate] = useState(today);
+  const [incidentTime, setIncidentTime] = useState("20:00");
+  const [placeOfIncident, setPlaceOfIncident] = useState("");
+  const [locationZone, setLocationZone] = useState(MALAMIG_ZONES[0].name);
+
+  const [natureOfComplaint, setNatureOfComplaint] = useState<string>(
+    COMPLAINT_CATEGORIES[0]
+  );
+  const [customNature, setCustomNature] = useState("");
+  const [statementOfComplaint, setStatementOfComplaint] = useState("");
+
+  // Digital-only triage & referral metadata
+  const [triageTrack, setTriageTrack] = useState<TriageTrack>("Lupon");
+  const [referredTo, setReferredTo] = useState<string>(ADJACENT_BARANGAYS[0]);
+
+  // UI overlays
+  const [showMatchDrawer, setShowMatchDrawer] = useState(false);
+  const [showReviewModal, setShowReviewModal] = useState(false);
+  const [validationError, setValidationError] = useState<string | null>(null);
+
+  // Rule #1 Jurisdiction evaluation
+  const withinJurisdiction = isUnidentified ? true : respondentIsResident;
+
+  // Live fuzzy match engine (respondent name)
+  const potentialMatches = useMemo(() => {
+    if (isUnidentified) return [];
+    return findPotentialMatches(
+      respondentName,
+      entries.filter((e) => e.status !== "Voided"),
+      0.38
+    );
+  }, [respondentName, isUnidentified, entries]);
+
+  const pendingMatchesCount = potentialMatches.filter((m) =>
+    ["Active", "Under Mediation", "CFA Issued"].includes(m.entry.status)
+  ).length;
+
+  const handleToggleUnidentified = (checked: boolean) => {
+    setIsUnidentified(checked);
+    if (checked) {
+      setRespondentName("UNKNOWN");
+      setRespondentAddress("");
+      setRespondentContact("");
+      setRespondentIsResident(false);
+      setTriageTrack("PNP Endorsement");
+      setReferredTo("PNP Mandaluyong Station");
+    } else {
+      setRespondentName("");
+      setRespondentIsResident(true);
+      setTriageTrack("Lupon");
+    }
+  };
+
+  const handleResidencyChange = (isResident: boolean) => {
+    setRespondentIsResident(isResident);
+    if (!isResident && !isUnidentified) {
+      setTriageTrack("External Referral");
+    } else if (isResident && triageTrack === "External Referral") {
+      setTriageTrack("Lupon");
+    }
+  };
+
+  const handleScanUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") {
+        setScanPreviewUrl(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSimulateOcrExtraction = () => {
+    setDateFiled(today);
+    setComplainantName("Clarisse Mendoza");
+    setAge("31");
+    setSex("Female");
+    setCivilStatus("Married");
+    setComplainantAddress("Unit 1205 Tower 1, Light Residences, Boni Ave, Brgy. Malamig");
+    setComplainantContact("0917-000-0099");
+    setIsUnidentified(false);
+    setRespondentName("Marco De La Cruz");
+    setRespondentAddress("Unit 1409 Tower 1, Light Residences, Boni Ave, Brgy. Malamig");
+    setRespondentContact("0918-000-0101");
+    setRespondentIsResident(true);
+    setIncidentDate(today);
+    setIncidentTime("22:15");
+    setPlaceOfIncident("14th Floor Hallway, Light Residences Tower 1, Boni Ave");
+    setLocationZone("Boni Avenue (Light Residences / Condo Corridor)");
+    setNatureOfComplaint("Noise/Disturbance");
+    setStatementOfComplaint(
+      "Extracted draft: Complainant reported loud music and banging on corridor doors around 10:15 PM despite building quiet hours. Staff must verify spelling and details against the handwritten scan before saving."
+    );
+    setTriageTrack("Lupon");
+    setOcrExtractedFlag(true);
+    setOcrVerified(false);
+  };
+
+  const finalNature =
+    natureOfComplaint === "Other"
+      ? customNature.trim() || "Other"
+      : natureOfComplaint;
+
+  const derivedStatus: CaseStatus =
+    triageTrack === "PNP Endorsement"
+      ? "Endorsed to PNP"
+      : triageTrack === "External Referral"
+      ? "Referred External"
+      : "Active";
+
+  const handleOpenReview = (e: React.FormEvent) => {
+    e.preventDefault();
+    setValidationError(null);
+
+    if (!complainantName.trim()) {
+      setValidationError("Complainant's Full Name is required.");
+      return;
+    }
+    if (!complainantAddress.trim()) {
+      setValidationError("Complainant's Address is required.");
+      return;
+    }
+    if (!isUnidentified && !respondentName.trim()) {
+      setValidationError(
+        "Respondent's Full Name is required (or mark Respondent as Unidentified / UNKNOWN)."
+      );
+      return;
+    }
+    if (!placeOfIncident.trim()) {
+      setValidationError("Place of Incident is required.");
+      return;
+    }
+    if (!statementOfComplaint.trim()) {
+      setValidationError("Statement of Complaint is required.");
+      return;
+    }
+    if (ocrMode && ocrExtractedFlag && !ocrVerified) {
+      setValidationError(
+        "Mandatory Verification: Please confirm you have checked the OCR-extracted fields against the physical form scan."
+      );
+      return;
+    }
+
+    setShowReviewModal(true);
+  };
+
+  const handleConfirmSave = () => {
+    const created = addEntry({
+      logbookRef,
+      dateFiled,
+      complainantName,
+      age: age ? Number.parseInt(age, 10) || null : null,
+      sex,
+      civilStatus,
+      complainantAddress,
+      complainantContact,
+      respondentName: isUnidentified ? "UNKNOWN" : respondentName,
+      isUnidentified,
+      respondentAddress,
+      respondentContact,
+      respondentIsResident,
+      incidentDate,
+      incidentTime,
+      placeOfIncident,
+      locationZone: withinJurisdiction ? locationZone : "Outside Barangay Malamig",
+      natureOfComplaint: finalNature,
+      statementOfComplaint,
+      withinJurisdiction,
+      triageTrack,
+      status: derivedStatus,
+      referredTo:
+        triageTrack === "External Referral"
+          ? referredTo
+          : triageTrack === "PNP Endorsement"
+          ? "PNP Mandaluyong Station"
+          : undefined,
+      sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
+      scanImageDataUrl: scanPreviewUrl || undefined,
+    });
+    setShowReviewModal(false);
+    router.push(`/blotter/${created.id}`);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Top Mode Banner */}
+      <section className="swiss-grid-card p-5 border-t-4 border-t-[#002366] flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-mono text-xs font-bold px-2 py-0.5 bg-[#002366] text-white">
+              {nextEntryNumber}
+            </span>
+            <span className="swiss-label">1:1 Physical Form Mirror</span>
+          </div>
+          <h1 className="font-display text-xl font-bold text-[#111318] mt-1">
+            Encode Barangay Malamig Physical Blotter Form
+          </h1>
+          <p className="text-xs text-[#525866] mt-0.5">
+            Transcribe from the completed physical spiral blotter sheet in exact top-to-bottom order.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => setOcrMode(false)}
+            className={`h-9 px-3.5 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors ${
+              !ocrMode
+                ? "bg-[#002366] text-white border-[#002366]"
+                : "bg-white text-[#525866] border-[#D8DCE3] hover:text-[#111318]"
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Manual Encode
+          </button>
+
+          {settings.ocrEnabled ? (
+            <button
+              type="button"
+              onClick={() => setOcrMode(true)}
+              className={`h-9 px-3.5 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors ${
+                ocrMode
+                  ? "bg-[#1E73BE] text-white border-[#1E73BE]"
+                  : "bg-white text-[#1E73BE] border-[#1E73BE] hover:bg-[#EBF4FC]"
+              }`}
+            >
+              <ScanLine className="w-3.5 h-3.5" />
+              Scan Form (OCR Assist)
+            </button>
+          ) : (
+            <span className="h-9 px-3 text-[11px] font-mono uppercase bg-[#F5F6F8] text-[#525866] border border-[#D8DCE3] inline-flex items-center">
+              OCR Disabled by Admin
+            </span>
+          )}
+        </div>
+      </section>
+
+      {/* Main Layout: Split Screen in OCR Mode, Single Structured Grid in Manual Mode */}
+      <div className={`grid gap-6 ${ocrMode ? "grid-cols-1 lg:grid-cols-12" : "grid-cols-1"}`}>
+        {/* Left Column: OCR Physical Form Scan Viewer */}
+        {ocrMode && (
+          <aside className="lg:col-span-5 swiss-grid-card p-5 flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start border-t-4 border-t-[#1E73BE]">
+            <div className="flex items-center justify-between pb-3 border-b border-[#D8DCE3]">
+              <div>
+                <span className="swiss-label text-[#1E73BE]">Human-in-the-Loop OCR</span>
+                <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+                  Physical Blotter Scan Viewer
+                </h2>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setOcrZoom((z) => Math.max(0.75, z - 0.25))}
+                  className="p-1.5 border border-[#D8DCE3] hover:bg-[#F5F6F8]"
+                  aria-label="Zoom out"
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <span className="font-mono text-[11px] px-1.5 tabular-nums">
+                  {Math.round(ocrZoom * 100)}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOcrZoom((z) => Math.min(2.25, z + 0.25))}
+                  className="p-1.5 border border-[#D8DCE3] hover:bg-[#F5F6F8]"
+                  aria-label="Zoom in"
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="cursor-pointer h-9 px-3 bg-[#002366] hover:bg-[#1E73BE] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
+                <Upload className="w-3.5 h-3.5" />
+                Upload Photo of Form
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={handleScanUpload}
+                  className="hidden"
+                />
+              </label>
+
+              <button
+                type="button"
+                onClick={handleSimulateOcrExtraction}
+                className="h-9 px-3 bg-[#EBF4FC] hover:bg-[#1E73BE] text-[#002366] hover:text-white border border-[#1E73BE] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
+              >
+                <ScanLine className="w-3.5 h-3.5" />
+                Preview AI Extraction
+              </button>
+            </div>
+
+            {/* Image Preview Box */}
+            <div className="border border-[#D8DCE3] bg-[#F5F6F8] h-[420px] overflow-auto flex items-center justify-center p-3">
+              {scanPreviewUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={scanPreviewUrl}
+                  alt="Uploaded handwritten Barangay Malamig Blotter Form"
+                  style={{ transform: `scale(${ocrZoom})`, transformOrigin: "top center" }}
+                  className="max-w-full transition-transform"
+                />
+              ) : (
+                <div className="text-center max-w-xs space-y-2 p-4">
+                  <ScanLine className="w-8 h-8 text-[#1E73BE] mx-auto" />
+                  <p className="text-sm font-bold text-[#111318]">
+                    Upload a Photo of the Handwritten Blotter Form
+                  </p>
+                  <p className="text-xs text-[#525866] leading-relaxed">
+                    Designed for filled or legacy physical forms. Once connected to Gemini Flash Vision API, fields extract into the form on the right for mandatory side-by-side staff verification.
+                  </p>
+                  <p className="font-mono text-[10px] text-[#525866] pt-2">
+                    Click &quot;Preview AI Extraction&quot; above to test the verification &amp; auto-flag workflow now.
+                  </p>
+                </div>
+              )}
+            </div>
+
+            {ocrExtractedFlag && (
+              <div className="p-3.5 bg-[#FEF6E7] border border-[#D97706] space-y-2">
+                <p className="text-xs font-bold text-[#92400E] uppercase tracking-wider">
+                  Draft Extracted — Mandatory Personnel Check
+                </p>
+                <p className="text-xs text-[#78350F] leading-relaxed">
+                  Handwritten fields (names, dates, narrative) may contain OCR errors. Compare every field on the right against the physical sheet before checking below.
+                </p>
+                <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ocrVerified}
+                    onChange={(e) => setOcrVerified(e.target.checked)}
+                    className="mt-0.5 accent-[#002366]"
+                  />
+                  <span className="text-xs font-semibold text-[#111318]">
+                    I have verified all extracted fields against the physical handwritten Blotter Form.
+                  </span>
+                </label>
+              </div>
+            )}
+          </aside>
+        )}
+
+        {/* Right / Main Column: 1:1 Physical Blotter Form */}
+        <form
+          onSubmit={handleOpenReview}
+          className={`${ocrMode ? "lg:col-span-7" : "max-w-5xl"} space-y-5`}
+        >
+          {/* Physical Form Header Strip Mirror */}
+          <div className="swiss-grid-card overflow-hidden">
+            <div className="bg-[#111318] text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#6EC1E4]">
+                  {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
+                </p>
+                <h2 className="font-display text-lg font-extrabold tracking-wide uppercase">
+                  BLOTTER FORM (DIGITAL MIRROR)
+                </h2>
+              </div>
+              <div className="flex items-center gap-3 font-mono text-xs">
+                <span className="px-2.5 py-1 bg-white/10 border border-white/25">
+                  ID: {nextEntryNumber}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-6 space-y-8">
+              {/* SECTION 01: Date & Physical Logbook Reference */}
+              <div>
+                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
+                  <span className="swiss-label text-[#002366]">01 · Filing Date & Logbook Cross-Reference</span>
+                  <span className="font-mono text-[10px] text-[#525866]">Required</span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Date <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={dateFiled}
+                      onChange={(e) => setDateFiled(e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Physical Logbook Reference (Book / Page No.)
+                    </label>
+                    <input
+                      type="text"
+                      value={logbookRef}
+                      onChange={(e) => setLogbookRef(e.target.value)}
+                      placeholder="e.g., Book 2, p. 16"
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 02: Complainant Details */}
+              <div>
+                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
+                  <span className="swiss-label text-[#002366]">02 · Complainant Details</span>
+                  <span className="font-mono text-[10px] text-[#525866]">Mirrors top block of paper form</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                  <div className="sm:col-span-12">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Complainant&apos;s Full Name <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={complainantName}
+                      onChange={(e) => setComplainantName(e.target.value)}
+                      placeholder="Last Name, First Name or Full Name as written on form"
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Age
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={120}
+                      value={age}
+                      onChange={(e) => setAge(e.target.value)}
+                      placeholder="e.g., 32"
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Sex
+                    </label>
+                    <select
+                      value={sex}
+                      onChange={(e) => setSex(e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    >
+                      <option value="Female">Female</option>
+                      <option value="Male">Male</option>
+                      <option value="Not Specified">Not Specified</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-5">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Civil Status
+                    </label>
+                    <select
+                      value={civilStatus}
+                      onChange={(e) => setCivilStatus(e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    >
+                      <option value="Single">Single</option>
+                      <option value="Married">Married</option>
+                      <option value="Widowed">Widowed</option>
+                      <option value="Separated">Separated</option>
+                      <option value="Live-in">Live-in</option>
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-8">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Address <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={complainantAddress}
+                      onChange={(e) => setComplainantAddress(e.target.value)}
+                      placeholder="Unit/House No., Street, Brgy. Malamig, Mandaluyong"
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Contact No.
+                    </label>
+                    <input
+                      type="text"
+                      value={complainantContact}
+                      onChange={(e) => setComplainantContact(e.target.value)}
+                      placeholder="09XX-XXX-XXXX"
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 03: Respondent Details + Auto-Flag + Rule #1 Jurisdiction Gate */}
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#D8DCE3] mb-4">
+                  <span className="swiss-label text-[#002366]">03 · Respondent Details & Jurisdiction Check</span>
+                  <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#9B1C48]">
+                    <input
+                      type="checkbox"
+                      checked={isUnidentified}
+                      onChange={(e) => handleToggleUnidentified(e.target.checked)}
+                      className="accent-[#C24470]"
+                    />
+                    Mark as Unidentified / UNKNOWN Suspect (PNP Track)
+                  </label>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                  <div className="sm:col-span-12">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Respondent&apos;s Full Name <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      disabled={isUnidentified}
+                      value={respondentName}
+                      onChange={(e) => setRespondentName(e.target.value)}
+                      placeholder='Type respondent name (try "Marco De La Cruz" or "Denis Villanueva" to see live auto-flag)'
+                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] disabled:text-[#9B1C48] disabled:font-mono disabled:font-bold border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    />
+                  </div>
+
+                  {/* LIVE AUTO-FLAGGING POTENTIAL MATCH BANNER */}
+                  {potentialMatches.length > 0 && (
+                    <div className="sm:col-span-12 p-4 bg-[#FEF2F2] border-2 border-[#DC2626] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <ShieldAlert className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
+                        <div>
+                          <p className="text-xs font-extrabold uppercase tracking-wider text-[#991B1B]">
+                            Potential Repeat Match Detected — {potentialMatches.length} Prior Record
+                            {potentialMatches.length > 1 ? "s" : ""}
+                            {pendingMatchesCount > 0
+                              ? ` (${pendingMatchesCount} Pending/Active)`
+                              : ""}
+                          </p>
+                          <p className="text-xs text-[#7F1D1D] mt-0.5">
+                            Matched via fuzzy search against existing Barangay Malamig blotter history. For desk officer verification only (no automatic merging).
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowMatchDrawer(true)}
+                        className="h-9 px-3.5 bg-[#DC2626] hover:bg-[#991B1B] text-white text-xs font-bold uppercase tracking-wider shrink-0 inline-flex items-center gap-1.5"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        Inspect History
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="sm:col-span-8">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Address (if known)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={isUnidentified}
+                      value={respondentAddress}
+                      onChange={(e) => setRespondentAddress(e.target.value)}
+                      placeholder="Leave blank if unknown"
+                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Contact No. (if known)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={isUnidentified}
+                      value={respondentContact}
+                      onChange={(e) => setRespondentContact(e.target.value)}
+                      placeholder="Optional"
+                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+
+                  {/* RULE #1: Respondent Residency Venue Check */}
+                  {!isUnidentified && (
+                    <div className="sm:col-span-12 p-4 bg-[#F5F6F8] border border-[#D8DCE3]">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <p className="text-xs font-bold uppercase tracking-wider text-[#002366]">
+                            Blottering Venue Rule · Is the Respondent a Barangay Malamig Resident?
+                          </p>
+                          <p className="text-[11px] text-[#525866] mt-0.5">
+                            Under Katarungang Pambarangay rules, non-resident respondents must be referred to their home barangay.
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleResidencyChange(true)}
+                            className={`h-8 px-3 text-xs font-bold uppercase tracking-wider border ${
+                              respondentIsResident
+                                ? "bg-[#002366] text-white border-[#002366]"
+                                : "bg-white text-[#525866] border-[#D8DCE3]"
+                            }`}
+                          >
+                            Yes — Resident
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleResidencyChange(false)}
+                            className={`h-8 px-3 text-xs font-bold uppercase tracking-wider border ${
+                              !respondentIsResident
+                                ? "bg-[#C24470] text-white border-[#C24470]"
+                                : "bg-white text-[#525866] border-[#D8DCE3]"
+                            }`}
+                          >
+                            No — Non-Resident
+                          </button>
+                        </div>
+                      </div>
+
+                      {!respondentIsResident && (
+                        <div className="mt-3 pt-3 border-t border-[#D8DCE3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FCECF2] p-3 border border-[#C24470]">
+                          <div className="flex items-start gap-2">
+                            <AlertTriangle className="w-4 h-4 text-[#9B1C48] shrink-0 mt-0.5" />
+                            <p className="text-xs text-[#9B1C48] font-medium">
+                              Outside Barangay Malamig Lupon venue. Automatically routed to{" "}
+                              <strong>External Referral</strong> for referral slip printing.
+                            </p>
+                          </div>
+                          <select
+                            aria-label="Referred Barangay"
+                            value={referredTo}
+                            onChange={(e) => setReferredTo(e.target.value)}
+                            className="h-9 px-2.5 bg-white border border-[#C24470] text-xs font-bold text-[#111318] shrink-0"
+                          >
+                            {ADJACENT_BARANGAYS.map((b) => (
+                              <option key={b} value={b}>
+                                Refer to: {b}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* SECTION 04: Incident Details */}
+              <div>
+                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
+                  <span className="swiss-label text-[#002366]">04 · Incident Date, Time & Location</span>
+                  <span className="font-mono text-[10px] text-[#525866]">Zone maps directly to Heatmap</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                  <div className="sm:col-span-4">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Date of Incident <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      required
+                      value={incidentDate}
+                      onChange={(e) => setIncidentDate(e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-3">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Time <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="time"
+                      required
+                      value={incidentTime}
+                      onChange={(e) => setIncidentTime(e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-5">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Barangay Malamig Area / Zone (For Heatmap)
+                    </label>
+                    <select
+                      disabled={!withinJurisdiction}
+                      value={withinJurisdiction ? locationZone : "Outside Barangay Malamig"}
+                      onChange={(e) => setLocationZone(e.target.value)}
+                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    >
+                      {MALAMIG_ZONES.filter((z) =>
+                        withinJurisdiction ? z.type !== "outside" : true
+                      ).map((z) => (
+                        <option key={z.id} value={z.name}>
+                          {z.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-12">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Place of Incident (Exact Text Written on Form) <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={placeOfIncident}
+                      onChange={(e) => setPlaceOfIncident(e.target.value)}
+                      placeholder="e.g., 14th Floor Hallway, Light Residences Tower 1, Boni Ave"
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* SECTION 05: Nature & Statement of Complaint */}
+              <div>
+                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
+                  <span className="swiss-label text-[#002366]">05 · Nature & Statement of Complaint</span>
+                  <span className="font-mono text-[10px] text-[#525866]">No audio/voice recording</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
+                  <div className="sm:col-span-6">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      NATURE OF COMPLAINT <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <select
+                      value={natureOfComplaint}
+                      onChange={(e) => setNatureOfComplaint(e.target.value)}
+                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                    >
+                      {COMPLAINT_CATEGORIES.map((cat) => (
+                        <option key={cat} value={cat}>
+                          {cat}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="sm:col-span-6">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      Case Triage Track
+                    </label>
+                    <select
+                      disabled={!withinJurisdiction}
+                      value={triageTrack}
+                      onChange={(e) => setTriageTrack(e.target.value as TriageTrack)}
+                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-medium focus:outline-none"
+                    >
+                      <option value="Lupon">Lupon (Katarungang Pambarangay)</option>
+                      <option value="Bantay Bayan">Bantay Bayan (Immediate / Minor)</option>
+                      <option value="PNP Endorsement">PNP Endorsement (Severe / Unknown)</option>
+                      <option value="External Referral">External Referral (Non-Resident)</option>
+                    </select>
+                  </div>
+
+                  {natureOfComplaint === "Other" && (
+                    <div className="sm:col-span-12">
+                      <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                        Specify Nature of Complaint
+                      </label>
+                      <input
+                        type="text"
+                        value={customNature}
+                        onChange={(e) => setCustomNature(e.target.value)}
+                        placeholder="Enter exact complaint nature"
+                        className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      />
+                    </div>
+                  )}
+
+                  <div className="sm:col-span-12">
+                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      STATEMENT OF COMPLAINT <span className="text-[#DC2626]">*</span>
+                    </label>
+                    <textarea
+                      required
+                      rows={6}
+                      value={statementOfComplaint}
+                      onChange={(e) => setStatementOfComplaint(e.target.value)}
+                      placeholder="Transcribe the complainant's statement accurately as written on the physical Barangay Malamig Blotter Form..."
+                      className="w-full p-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm leading-relaxed focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {validationError && (
+                <div className="p-3.5 bg-[#FEF2F2] border border-[#DC2626] text-xs font-semibold text-[#991B1B]">
+                  {validationError}
+                </div>
+              )}
+
+              {/* Form Footer Actions */}
+              <div className="pt-4 border-t border-[#D8DCE3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-[#525866]">
+                  Clicking review opens a pre-save check before assigning{" "}
+                  <span className="font-mono font-bold text-[#002366]">{nextEntryNumber}</span>.
+                </p>
+                <div className="flex items-center gap-2">
+                  <Link
+                    href="/blotter"
+                    className="h-10 px-4 bg-white hover:bg-[#F5F6F8] border border-[#D8DCE3] text-xs font-bold uppercase tracking-wider text-[#525866] inline-flex items-center"
+                  >
+                    Cancel
+                  </Link>
+                  <button
+                    type="submit"
+                    className="h-10 px-5 bg-[#1E73BE] hover:bg-[#002366] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Review & Save Entry
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </form>
+      </div>
+
+      {/* SLIDE-OVER DRAWER: Potential Repeat-Offender Matches */}
+      {showMatchDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-end">
+          <div
+            className="absolute inset-0 bg-black/45"
+            onClick={() => setShowMatchDrawer(false)}
+          />
+          <div className="relative w-full max-w-xl bg-white h-full border-l-4 border-l-[#DC2626] flex flex-col z-10">
+            <div className="px-6 py-4 bg-[#002366] text-white flex items-center justify-between">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-widest text-[#6EC1E4]">
+                  Potential Match Verification Drawer
+                </p>
+                <h3 className="font-display text-base font-bold">
+                  Records Matching &quot;{respondentName}&quot;
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMatchDrawer(false)}
+                className="p-1 text-white/75 hover:text-white"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto flex-1 space-y-3">
+              <p className="text-xs text-[#525866] bg-[#F5F6F8] p-3 border border-[#D8DCE3]">
+                These records share strong trigram similarity with the typed respondent name. Desk officers verify identity manually; BIIS never merges or deletes prior entries.
+              </p>
+
+              {potentialMatches.map(({ entry, score, matchedField }) => (
+                <div
+                  key={entry.id}
+                  className="p-4 border border-[#D8DCE3] bg-white space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono text-xs font-bold text-[#002366]">
+                      {entry.entryNo} · {entry.logbookRef}
+                    </span>
+                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626]">
+                      {Math.round(score * 100)}% MATCH ({matchedField.toUpperCase()})
+                    </span>
+                  </div>
+                  <div className="text-sm font-bold text-[#111318]">
+                    Respondent: {entry.respondentName}
+                  </div>
+                  <div className="text-xs text-[#525866]">
+                    {entry.dateFiled} · {entry.natureOfComplaint} · {entry.locationZone}
+                  </div>
+                  <p className="text-xs text-[#111318] line-clamp-2 bg-[#F5F6F8] p-2 border border-[#E5E7EB]">
+                    {entry.statementOfComplaint}
+                  </p>
+                  <div className="flex items-center justify-between pt-1">
+                    <div className="flex items-center gap-1.5">
+                      <TrackBadge track={entry.triageTrack} />
+                      <StatusBadge status={entry.status} />
+                    </div>
+                    <Link
+                      href={`/blotter/${entry.id}`}
+                      target="_blank"
+                      className="font-mono text-xs font-bold text-[#1E73BE] hover:underline"
+                    >
+                      Open Record ↗
+                    </Link>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* PRE-SAVE CONFIRMATION MODAL */}
+      {showReviewModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/55"
+            onClick={() => setShowReviewModal(false)}
+          />
+          <div className="relative bg-white w-full max-w-2xl border-t-4 border-t-[#002366] border border-[#D8DCE3] z-10 max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-[#D8DCE3] flex items-center justify-between">
+              <div>
+                <span className="swiss-label text-[#1E73BE]">Pre-Save Verification</span>
+                <h3 className="font-display text-lg font-bold text-[#111318]">
+                  Confirm Blotter Entry ({nextEntryNumber})
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowReviewModal(false)}
+                className="p-1 text-[#525866] hover:text-[#111318]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4 text-sm">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-[#F5F6F8] p-4 border border-[#D8DCE3]">
+                <div>
+                  <span className="swiss-label block">Date Filed / Ref</span>
+                  <span className="font-mono font-bold text-[#111318]">
+                    {dateFiled} · {logbookRef}
+                  </span>
+                </div>
+                <div>
+                  <span className="swiss-label block">Triage & Status</span>
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <TrackBadge track={triageTrack} />
+                    <StatusBadge status={derivedStatus} />
+                  </div>
+                </div>
+                <div>
+                  <span className="swiss-label block">Complainant</span>
+                  <span className="font-bold text-[#111318]">{complainantName}</span>
+                  <span className="block text-[#525866]">{complainantAddress}</span>
+                </div>
+                <div>
+                  <span className="swiss-label block">Respondent</span>
+                  <span className="font-bold text-[#111318]">
+                    {isUnidentified ? "UNKNOWN (Unidentified)" : respondentName}
+                  </span>
+                  <span className="block text-[#525866]">
+                    {isUnidentified
+                      ? "Endorsed to PNP Mandaluyong"
+                      : respondentAddress || "Address not provided"}
+                  </span>
+                </div>
+                <div>
+                  <span className="swiss-label block">Incident Date / Time</span>
+                  <span className="font-mono text-[#111318]">
+                    {incidentDate} @ {incidentTime}
+                  </span>
+                </div>
+                <div>
+                  <span className="swiss-label block">Nature & Zone</span>
+                  <span className="font-semibold text-[#111318]">{finalNature}</span>
+                  <span className="block text-[#525866]">
+                    {withinJurisdiction ? locationZone : `Referred to ${referredTo}`}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <span className="swiss-label block mb-1">Statement of Complaint</span>
+                <p className="text-xs leading-relaxed text-[#111318] p-3 border border-[#D8DCE3] bg-white whitespace-pre-wrap">
+                  {statementOfComplaint}
+                </p>
+              </div>
+            </div>
+
+            <div className="px-6 py-4 border-t border-[#D8DCE3] bg-[#F5F6F8] flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowReviewModal(false)}
+                className="h-9 px-4 bg-white border border-[#D8DCE3] text-xs font-bold uppercase tracking-wider text-[#525866]"
+              >
+                Back to Edit
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmSave}
+                className="h-9 px-5 bg-[#002366] hover:bg-[#1E73BE] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+              >
+                Save Official Record
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

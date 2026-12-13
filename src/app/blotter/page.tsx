@@ -1,0 +1,360 @@
+"use client";
+
+import React, { Suspense, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import {
+  AlertTriangle,
+  Download,
+  Lock,
+  ScanLine,
+  Search,
+  X,
+} from "lucide-react";
+import { useBiis } from "@/components/BiisProvider";
+import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
+import { computeRepeatRespondents, nameSimilarity } from "@/lib/fuzzy-match";
+import { MALAMIG_ZONES } from "@/lib/malamig-zones";
+import { downloadBlotterCsv } from "@/lib/export-csv";
+import type { CaseStatus, TriageTrack } from "@/lib/types";
+
+function RegistryContent() {
+  const searchParams = useSearchParams();
+  const initialQuery = searchParams.get("q") ?? "";
+
+  const { entries, recordAudit } = useBiis();
+  const [query, setQuery] = useState(initialQuery);
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [trackFilter, setTrackFilter] = useState<string>("ALL");
+  const [zoneFilter, setZoneFilter] = useState<string>("ALL");
+  const [jurisdictionFilter, setJurisdictionFilter] = useState<string>("ALL");
+
+  const repeatMap = useMemo(() => {
+    const clusters = computeRepeatRespondents(entries.filter((e) => e.status !== "Voided"));
+    const map = new Map<string, number>();
+    for (const c of clusters) {
+      for (const e of c.entries) {
+        map.set(e.id, c.entries.length);
+      }
+    }
+    return map;
+  }, [entries]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+
+    return entries.filter((entry) => {
+      if (statusFilter !== "ALL" && entry.status !== statusFilter) return false;
+      if (trackFilter !== "ALL" && entry.triageTrack !== trackFilter) return false;
+      if (zoneFilter !== "ALL" && entry.locationZone !== zoneFilter) return false;
+      if (jurisdictionFilter === "IN" && !entry.withinJurisdiction) return false;
+      if (jurisdictionFilter === "OUT" && entry.withinJurisdiction) return false;
+
+      if (!q) return true;
+
+      const directHit =
+        entry.entryNo.toLowerCase().includes(q) ||
+        entry.logbookRef.toLowerCase().includes(q) ||
+        entry.complainantName.toLowerCase().includes(q) ||
+        entry.respondentName.toLowerCase().includes(q) ||
+        entry.natureOfComplaint.toLowerCase().includes(q) ||
+        entry.placeOfIncident.toLowerCase().includes(q) ||
+        entry.statementOfComplaint.toLowerCase().includes(q) ||
+        entry.dateFiled.includes(q);
+
+      if (directHit) return true;
+
+      // Fuzzy name match mimicking PostgreSQL pg_trgm
+      if (q.length >= 3) {
+        const respSim = entry.isUnidentified ? 0 : nameSimilarity(q, entry.respondentName);
+        const compSim = nameSimilarity(q, entry.complainantName);
+        return respSim >= 0.4 || compSim >= 0.4;
+      }
+
+      return false;
+    });
+  }, [entries, query, statusFilter, trackFilter, zoneFilter, jurisdictionFilter]);
+
+  const hasFilters =
+    query.trim() !== "" ||
+    statusFilter !== "ALL" ||
+    trackFilter !== "ALL" ||
+    zoneFilter !== "ALL" ||
+    jurisdictionFilter !== "ALL";
+
+  const clearFilters = () => {
+    setQuery("");
+    setStatusFilter("ALL");
+    setTrackFilter("ALL");
+    setZoneFilter("ALL");
+    setJurisdictionFilter("ALL");
+  };
+
+  const handleExport = () => {
+    downloadBlotterCsv(filtered, "BIIS-Malamig-Filtered-Registry.csv");
+    recordAudit(
+      "EXPORT_REPORT",
+      "blotter-registry",
+      `Exported ${filtered.length} filtered blotter records to CSV.`
+    );
+  };
+
+  const statuses: CaseStatus[] = [
+    "Active",
+    "Under Mediation",
+    "Settled",
+    "Endorsed to PNP",
+    "Referred External",
+    "CFA Issued",
+    "Closed",
+    "Voided",
+  ];
+  const tracks: TriageTrack[] = [
+    "Bantay Bayan",
+    "Lupon",
+    "PNP Endorsement",
+    "External Referral",
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Swiss Search & Filter Control Grid */}
+      <section className="swiss-grid-card p-5 border-t-4 border-t-[#1E73BE]">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-[#D8DCE3]">
+          <div>
+            <span className="swiss-label">Potential Match & Record Lookup</span>
+            <h1 className="font-display text-xl font-bold text-[#111318] mt-0.5">
+              Blotter Registry ({filtered.length} of {entries.length} records)
+            </h1>
+          </div>
+          <div className="flex items-center gap-2">
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={clearFilters}
+                className="h-9 px-3 bg-white hover:bg-[#F5F6F8] border border-[#D8DCE3] text-xs font-mono font-semibold text-[#525866] inline-flex items-center gap-1"
+              >
+                <X className="w-3.5 h-3.5" />
+                Reset
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleExport}
+              className="h-9 px-3.5 bg-white hover:bg-[#F5F6F8] border border-[#002366] text-[#002366] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export Filtered CSV
+            </button>
+          </div>
+        </div>
+
+        {/* Search Bar + Selectors */}
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="md:col-span-5 relative">
+            <Search className="w-4 h-4 text-[#525866] absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder='Search name (fuzzy: e.g. "Marco De La Cruz", "Denis"), entry #, or keyword...'
+              className="w-full h-10 pl-9 pr-3 bg-[#F5F6F8] focus:bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm text-[#111318] focus:outline-none"
+            />
+          </div>
+
+          <select
+            aria-label="Filter by Status"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className="md:col-span-2 h-10 px-2.5 bg-white border border-[#D8DCE3] text-xs font-medium text-[#111318] focus:outline-none focus:border-[#1E73BE]"
+          >
+            <option value="ALL">All Statuses</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Triage Track"
+            value={trackFilter}
+            onChange={(e) => setTrackFilter(e.target.value)}
+            className="md:col-span-2 h-10 px-2.5 bg-white border border-[#D8DCE3] text-xs font-medium text-[#111318] focus:outline-none focus:border-[#1E73BE]"
+          >
+            <option value="ALL">All Triage Tracks</option>
+            {tracks.map((t) => (
+              <option key={t} value={t}>
+                {t}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Location Zone"
+            value={zoneFilter}
+            onChange={(e) => setZoneFilter(e.target.value)}
+            className="md:col-span-2 h-10 px-2.5 bg-white border border-[#D8DCE3] text-xs font-medium text-[#111318] focus:outline-none focus:border-[#1E73BE]"
+          >
+            <option value="ALL">All Zones</option>
+            {MALAMIG_ZONES.map((z) => (
+              <option key={z.id} value={z.name}>
+                {z.name}
+              </option>
+            ))}
+          </select>
+
+          <select
+            aria-label="Filter by Jurisdiction"
+            value={jurisdictionFilter}
+            onChange={(e) => setJurisdictionFilter(e.target.value)}
+            className="md:col-span-1 h-10 px-2 bg-white border border-[#D8DCE3] text-xs font-medium text-[#111318] focus:outline-none focus:border-[#1E73BE]"
+          >
+            <option value="ALL">Jur: All</option>
+            <option value="IN">Brgy. Malamig</option>
+            <option value="OUT">Referred Out</option>
+          </select>
+        </div>
+
+        {query.trim().length >= 3 && (
+          <p className="mt-2.5 font-mono text-[11px] text-[#1E73BE]">
+            Fuzzy name matching active (trigram similarity enabled — catches spelling variants like &quot;Dela Cruz&quot; / &quot;De La Cruz&quot; &amp; &quot;Dennis&quot; / &quot;Denis&quot;).
+          </p>
+        )}
+      </section>
+
+      {/* High-Contrast Swiss Table */}
+      <section className="swiss-grid-card overflow-hidden">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-[#002366] text-white text-[11px] font-mono uppercase tracking-wider">
+                <th className="py-3 px-3 font-bold">Entry / Ref</th>
+                <th className="py-3 px-3 font-bold">Incident</th>
+                <th className="py-3 px-3 font-bold">Complainant</th>
+                <th className="py-3 px-3 font-bold">Respondent</th>
+                <th className="py-3 px-3 font-bold">Nature & Zone</th>
+                <th className="py-3 px-3 font-bold">Triage / Status</th>
+                <th className="py-3 px-3 font-bold text-right">Record</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#E5E7EB] text-sm">
+              {filtered.map((entry, idx) => {
+                const repeatCount = repeatMap.get(entry.id) ?? 0;
+                return (
+                  <tr
+                    key={entry.id}
+                    className={`${
+                      idx % 2 === 1 ? "bg-[#F7F8FA]" : "bg-white"
+                    } hover:bg-[#EBF4FC]/60 transition-colors`}
+                  >
+                    <td className="py-3 px-3 whitespace-nowrap align-top">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-[#002366]">
+                          {entry.entryNo}
+                        </span>
+                        {entry.isLocked && (
+                          <span title="Finalized & Locked">
+                            <Lock className="w-3 h-3 text-[#525866]" />
+                          </span>
+                        )}
+                        {entry.sourceMode === "ocr_assisted" && (
+                          <span title="OCR-Assisted Encoding">
+                            <ScanLine className="w-3 h-3 text-[#1E73BE]" />
+                          </span>
+                        )}
+                      </div>
+                      <span className="block font-mono text-[10px] text-[#525866] mt-0.5">
+                        {entry.logbookRef}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 whitespace-nowrap align-top font-mono text-xs text-[#525866] tabular-nums">
+                      <div>{entry.incidentDate}</div>
+                      <div className="text-[10px]">{entry.incidentTime}</div>
+                    </td>
+                    <td className="py-3 px-3 align-top">
+                      <div className="font-medium text-xs text-[#111318]">
+                        {entry.complainantName}
+                      </div>
+                      <div className="text-[11px] text-[#525866] max-w-[155px] truncate">
+                        {entry.complainantAddress}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 align-top">
+                      <div className="flex flex-wrap items-center gap-1">
+                        <span
+                          className={
+                            entry.isUnidentified
+                              ? "font-mono text-xs font-bold text-[#9B1C48]"
+                              : "font-medium text-xs text-[#111318]"
+                          }
+                        >
+                          {entry.respondentName}
+                        </span>
+                        {repeatCount >= 2 && (
+                          <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#DC2626]">
+                            <AlertTriangle className="w-2.5 h-2.5" />
+                            {repeatCount}x
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#525866] max-w-[155px] truncate">
+                        {entry.isUnidentified
+                          ? "Unidentified (PNP)"
+                          : entry.respondentAddress || "Address not provided"}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 align-top">
+                      <div className="font-semibold text-xs text-[#111318]">
+                        {entry.natureOfComplaint}
+                      </div>
+                      <div className="text-[11px] text-[#525866] max-w-[165px] truncate">
+                        {entry.locationZone}
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 align-top whitespace-nowrap">
+                      <div className="flex flex-col items-start gap-1">
+                        <TrackBadge track={entry.triageTrack} />
+                        <StatusBadge status={entry.status} />
+                      </div>
+                    </td>
+                    <td className="py-3 px-3 text-right align-top whitespace-nowrap">
+                      <Link
+                        href={`/blotter/${entry.id}`}
+                        className="inline-block px-2.5 py-1.5 bg-white hover:bg-[#002366] text-[#002366] hover:text-white border border-[#002366] font-mono text-[11px] font-bold uppercase tracking-wider transition-colors"
+                      >
+                        View
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
+
+              {filtered.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#525866]">
+                    No blotter records matched your search or filter criteria.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+export default function BlotterRegistryPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="swiss-grid-card p-8 font-mono text-xs text-[#525866]">
+          Loading Barangay Malamig Blotter Registry...
+        </div>
+      }
+    >
+      <RegistryContent />
+    </Suspense>
+  );
+}
