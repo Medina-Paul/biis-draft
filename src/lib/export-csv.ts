@@ -1,5 +1,5 @@
 import type { BlotterEntry } from "./types";
-import { maskAddress, maskAge, maskContact } from "./privacy";
+import { maskAge, maskContact, maskEntryAddress } from "./privacy";
 
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   const str = value === null || value === undefined ? "" : String(value);
@@ -47,10 +47,10 @@ export function downloadBlotterCsv(entries: BlotterEntry[], filename: string) {
       maskAge(e.age),
       e.sex,
       e.civilStatus,
-      maskAddress(e.complainantAddress),
+      maskEntryAddress(e.complainantAddressParts, e.complainantAddress),
       maskContact(e.complainantContact),
       e.respondentName,
-      maskAddress(e.respondentAddress),
+      e.respondentAddress ? maskEntryAddress(e.respondentAddressParts, e.respondentAddress) : "",
       maskContact(e.respondentContact),
       e.incidentDate,
       e.incidentTime,

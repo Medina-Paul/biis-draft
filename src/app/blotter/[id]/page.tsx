@@ -32,7 +32,7 @@ import {
   canViewCase,
 } from "@/lib/permissions";
 import {
-  maskAddress,
+  maskEntryAddress,
   maskAge,
   maskContact,
   REVEAL_REASONS,
@@ -294,6 +294,11 @@ export default function BlotterDetailPage() {
                   Corrected ({entry.corrections?.length})
                 </span>
               )}
+              {entry.addressNeedsReview && can(activeRole, "overview_full") && (
+                <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+                  Address needs review
+                </span>
+              )}
               {!entry.withinJurisdiction && (
                 <span className="px-2 py-0.5 text-[10px] tabular-nums font-bold uppercase bg-[#FCECF2] text-[#9B1C48] border border-[#C24470]">
                   Referred: {entry.referredTo ?? "External Barangay"}
@@ -422,7 +427,9 @@ export default function BlotterDetailPage() {
                 <div className="text-xs pt-1">
                   <span className="text-brand-muted">Address: </span>
                   <span className="text-brand-navy">
-                    {revealed ? entry.complainantAddress : maskAddress(entry.complainantAddress)}
+                    {revealed
+                      ? entry.complainantAddress
+                      : maskEntryAddress(entry.complainantAddressParts, entry.complainantAddress)}
                   </span>
                 </div>
                 <div className="text-xs tabular-nums">
@@ -460,7 +467,7 @@ export default function BlotterDetailPage() {
                     {entry.respondentAddress
                       ? revealed
                         ? entry.respondentAddress
-                        : maskAddress(entry.respondentAddress)
+                        : maskEntryAddress(entry.respondentAddressParts, entry.respondentAddress)
                       : "Not known / Not stated"}
                   </span>
                 </div>

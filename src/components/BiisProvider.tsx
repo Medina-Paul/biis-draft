@@ -1,7 +1,9 @@
 "use client";
 
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { addressesNeedReview } from "@/lib/address";
 import type {
+  AddressParts,
   AuditLogEntry,
   BlotterEntry,
   CaseStatus,
@@ -71,6 +73,9 @@ export const ROLE_META: Record<
 };
 
 export interface NewBlotterInput {
+  complainantAddressParts?: AddressParts;
+  respondentAddressParts?: AddressParts;
+  placeOfIncidentParts?: AddressParts;
   logbookRef: string;
   dateFiled: string;
   complainantName: string;
@@ -297,6 +302,15 @@ export function BiisProvider({
       referredTo: input.referredTo?.trim() || undefined,
       sourceMode: input.sourceMode,
       scanImageDataUrl: input.scanImageDataUrl,
+      complainantAddressParts: input.complainantAddressParts,
+      respondentAddressParts: input.isUnidentified ? undefined : input.respondentAddressParts,
+      placeOfIncidentParts: input.placeOfIncidentParts,
+      addressNeedsReview:
+        addressesNeedReview(
+          input.complainantAddressParts,
+          input.isUnidentified ? undefined : input.respondentAddressParts,
+          input.placeOfIncidentParts
+        ) || undefined,
       verificationStatus: input.verificationStatus,
       verifiedBy: input.verificationStatus === "Verified" ? actor : undefined,
       verifiedAt: input.verificationStatus === "Verified" ? nowIso : undefined,
@@ -618,6 +632,13 @@ export function BiisProvider({
             },
           ],
         };
+        if (field === "placeOfIncident") {
+          // The corrected text replaces the structured parts; the old value stays in the history.
+          next.placeOfIncidentParts = undefined;
+          next.addressNeedsReview =
+            addressesNeedReview(entry.complainantAddressParts, entry.respondentAddressParts) ||
+            undefined;
+        }
         if (field === "locationZone") {
           const coords = getZoneCoords(trimmedValue, entry.entryNo);
           next.lat = entry.withinJurisdiction ? coords.lat : null;

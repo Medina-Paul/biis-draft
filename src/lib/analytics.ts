@@ -1,4 +1,4 @@
-import type { BlotterEntry, ThresholdRule } from "./types";
+import type { AddressParts, BlotterEntry, ThresholdRule } from "./types";
 import { COMPLAINT_CATEGORIES, MALAMIG_ZONES } from "./malamig-zones";
 
 /** Descriptive counts of recorded incidents only. */
@@ -65,6 +65,22 @@ function recordProblems(e: BlotterEntry): string[] {
     else if (!e.withinJurisdiction && zoneDef.type !== "outside")
       problems.push("Zone inconsistent with jurisdiction");
   }
+  // Structured addresses: a missing street or an unlisted street ("Other") counts as inconsistent.
+  const addressParts: [string, AddressParts | undefined][] = [
+    ["Complainant address", e.complainantAddressParts],
+    ["Respondent address", e.respondentAddressParts],
+    ["Place of incident", e.placeOfIncidentParts],
+  ];
+  let reviewFlagged = false;
+  for (const [label, parts] of addressParts) {
+    if (!parts) continue; // older records keep their full address string and are not penalised
+    if (!parts.street.trim()) problems.push(`${label}: missing street`);
+    else if (parts.streetOther) {
+      problems.push(`${label}: address needs review`);
+      reviewFlagged = true;
+    }
+  }
+  if (e.addressNeedsReview && !reviewFlagged) problems.push("Address needs review");
   return problems;
 }
 

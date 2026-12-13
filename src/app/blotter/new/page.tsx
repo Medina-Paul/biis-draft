@@ -17,6 +17,18 @@ import {
 } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
 import { StatusBadge, TrackBadge, VerificationBadge } from "@/components/StatusBadge";
+import { AddressFields } from "@/components/AddressFields";
+import {
+  addressesNeedReview,
+  composeAddress,
+  emptyAddress,
+  isAddressBlank,
+  resolveExtractedStreet,
+  toAddressParts,
+  validateAddress,
+  type AddressErrors,
+  type AddressFormState,
+} from "@/lib/address";
 import { findPotentialMatches } from "@/lib/fuzzy-match";
 import {
   ADJACENT_BARANGAYS,
@@ -27,7 +39,7 @@ import {
 import type { CaseStatus, TriageTrack, VerificationStatus } from "@/lib/types";
 
 // Fields filled by the simulated extraction (each gets a gold left border until verified).
-const OCR_FIELD_COUNT = 17;
+const OCR_FIELD_COUNT = 20;
 
 // Philippine mobile format required by the form: 09XX-XXX-XXXX
 const PHONE_PATTERN = /^09\d{2}-\d{3}-\d{4}$/;
@@ -70,18 +82,19 @@ export default function EncodeBlotterPage() {
   const [age, setAge] = useState("");
   const [sex, setSex] = useState("Female");
   const [civilStatus, setCivilStatus] = useState("Single");
-  const [complainantAddress, setComplainantAddress] = useState("");
+  // Structured, controlled addresses (street / area list + house / unit + barangay and city)
+  const [complainantAddr, setComplainantAddr] = useState<AddressFormState>(emptyAddress);
   const [complainantContact, setComplainantContact] = useState("");
 
   const [isUnidentified, setIsUnidentified] = useState(false);
   const [respondentName, setRespondentName] = useState("");
-  const [respondentAddress, setRespondentAddress] = useState("");
+  const [respondentAddr, setRespondentAddr] = useState<AddressFormState>(emptyAddress);
   const [respondentContact, setRespondentContact] = useState("");
   const [respondentIsResident, setRespondentIsResident] = useState(true);
 
   const [incidentDate, setIncidentDate] = useState(today);
   const [incidentTime, setIncidentTime] = useState("20:00");
-  const [placeOfIncident, setPlaceOfIncident] = useState("");
+  const [placeAddr, setPlaceAddr] = useState<AddressFormState>(emptyAddress);
   // Controlled lists: category and zone must be picked from the dropdowns (no free text).
   const [locationZone, setLocationZone] = useState("");
 
@@ -119,7 +132,7 @@ export default function EncodeBlotterPage() {
     setIsUnidentified(checked);
     if (checked) {
       setRespondentName("UNKNOWN");
-      setRespondentAddress("");
+      setRespondentAddr(emptyAddress());
       setRespondentContact("");
       setRespondentIsResident(false);
       setTriageTrack("PNP Endorsement");
@@ -158,16 +171,25 @@ export default function EncodeBlotterPage() {
     setAge("31");
     setSex("Female");
     setCivilStatus("Married");
-    setComplainantAddress("Unit 1205 Tower 1, Light Residences, Boni Ave, Brgy. Malamig");
+    // The extracted street text is matched against the controlled list; no match becomes "Other (specify)".
+    setComplainantAddr(
+      resolveExtractedStreet("Boni Avenue (Light Residences / Condo Corridor)", "Unit 1205 Tower 1")
+    );
     setComplainantContact("0917-000-0099");
     setIsUnidentified(false);
     setRespondentName("Marco De La Cruz");
-    setRespondentAddress("Unit 1409 Tower 1, Light Residences, Boni Ave, Brgy. Malamig");
+    // "Boni Ave" is not in the controlled list, so this street becomes "Other (specify)" and is flagged.
+    setRespondentAddr(resolveExtractedStreet("Boni Ave", "Unit 1409 Tower 1"));
     setRespondentContact("0918-000-0101");
     setRespondentIsResident(true);
     setIncidentDate(today);
     setIncidentTime("22:15");
-    setPlaceOfIncident("14th Floor Hallway, Light Residences Tower 1, Boni Ave");
+    setPlaceAddr(
+      resolveExtractedStreet(
+        "Boni Avenue (Light Residences / Condo Corridor)",
+        "14th Floor Hallway, Light Residences Tower 1"
+      )
+    );
     setLocationZone("Boni Avenue (Light Residences / Condo Corridor)");
     setNatureOfComplaint("Noise/Disturbance");
     setStatementOfComplaint(
@@ -180,6 +202,20 @@ export default function EncodeBlotterPage() {
 
   const finalNature = natureOfComplaint;
 
+  // Structured addresses -> parts (stored separately) and composed strings (display, print, CSV)
+  const respondentAddrBlank = isUnidentified || isAddressBlank(respondentAddr);
+  const complainantParts = toAddressParts(complainantAddr);
+  const respondentParts = respondentAddrBlank ? undefined : toAddressParts(respondentAddr);
+  const placeParts = toAddressParts(placeAddr);
+  const complainantAddress = composeAddress(complainantParts);
+  const respondentAddress = respondentParts ? composeAddress(respondentParts) : "";
+  const placeOfIncident = composeAddress(placeParts);
+  const addressNeedsReview = addressesNeedReview(complainantParts, respondentParts, placeParts);
+
+  const complainantAddrErrors = validateAddress(complainantAddr);
+  const respondentAddrErrors = respondentAddrBlank ? {} : validateAddress(respondentAddr);
+  const placeAddrErrors = validateAddress(placeAddr);
+
   // Inline validation (shown after the first review attempt)
   const errors: Record<string, string> = {};
   if (!dateFiled) errors.dateFiled = "Filing date is required.";
@@ -190,7 +226,6 @@ export default function EncodeBlotterPage() {
     errors.incidentDate = "Incident date cannot be after the filing date.";
   if (!incidentTime) errors.incidentTime = "Incident time is required.";
   if (!complainantName.trim()) errors.complainantName = "Complainant's full name is required.";
-  if (!complainantAddress.trim()) errors.complainantAddress = "Complainant's address is required.";
   if (complainantContact.trim() && !PHONE_PATTERN.test(complainantContact.trim()))
     errors.complainantContact = "Use the format 09XX-XXX-XXXX.";
   if (!isUnidentified && !respondentName.trim())
@@ -198,7 +233,15 @@ export default function EncodeBlotterPage() {
       "Respondent's full name is required, or mark the respondent as Unidentified.";
   if (!isUnidentified && respondentContact.trim() && !PHONE_PATTERN.test(respondentContact.trim()))
     errors.respondentContact = "Use the format 09XX-XXX-XXXX.";
-  if (!placeOfIncident.trim()) errors.placeOfIncident = "Place of incident is required.";
+  for (const [prefix, addrErrors] of [
+    ["complainant", complainantAddrErrors],
+    ["respondent", respondentAddrErrors],
+    ["place", placeAddrErrors],
+  ] as [string, AddressErrors][]) {
+    for (const [key, message] of Object.entries(addrErrors)) {
+      if (message) errors[`${prefix}_${key}`] = message;
+    }
+  }
   if (!natureOfComplaint) errors.natureOfComplaint = "Select a complaint category from the list.";
   else if (!(COMPLAINT_CATEGORIES as readonly string[]).includes(natureOfComplaint))
     errors.natureOfComplaint = "Category must be one of the listed values.";
@@ -240,15 +283,18 @@ export default function EncodeBlotterPage() {
       sex,
       civilStatus,
       complainantAddress,
+      complainantAddressParts: complainantParts,
       complainantContact,
       respondentName: isUnidentified ? "UNKNOWN" : respondentName,
       isUnidentified,
       respondentAddress,
+      respondentAddressParts: respondentParts,
       respondentContact,
       respondentIsResident,
       incidentDate,
       incidentTime,
       placeOfIncident,
+      placeOfIncidentParts: placeParts,
       locationZone: withinJurisdiction ? locationZone : "Outside Barangay Malamig",
       natureOfComplaint: finalNature,
       statementOfComplaint,
@@ -587,19 +633,15 @@ export default function EncodeBlotterPage() {
                     </select>
                   </div>
 
-                  <div className="sm:col-span-8">
-                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Address <span className="text-[#DC2626]">*</span>
-                      <FieldError show={submitted} message={errors.complainantAddress} />
-                    </label>
-                    <input
-                      type="text"
+                  <div className="sm:col-span-12">
+                    <AddressFields
+                      idPrefix="complainant"
+                      legend="Address"
                       required
-                      value={complainantAddress}
-                      onChange={(e) => setComplainantAddress(e.target.value)}
-                      data-ocr={ocrHighlight}
-                      placeholder="Unit/House No., Street, Brgy. Malamig, Mandaluyong"
-                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
+                      value={complainantAddr}
+                      onChange={setComplainantAddr}
+                      errors={submitted ? complainantAddrErrors : {}}
+                      ocrHighlight={ocrHighlight}
                     />
                   </div>
 
@@ -682,19 +724,21 @@ export default function EncodeBlotterPage() {
                     </div>
                   )}
 
-                  <div className="sm:col-span-8">
-                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Address (if known)
-                    </label>
-                    <input
-                      type="text"
+                  <div className="sm:col-span-12">
+                    <AddressFields
+                      idPrefix="respondent"
+                      legend="Address (if known)"
+                      value={respondentAddr}
+                      onChange={setRespondentAddr}
+                      errors={submitted ? respondentAddrErrors : {}}
                       disabled={isUnidentified}
-                      value={respondentAddress}
-                      onChange={(e) => setRespondentAddress(e.target.value)}
-                      data-ocr={ocrHighlight}
-                      placeholder="Leave blank if unknown"
-                      className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
+                      ocrHighlight={ocrHighlight}
                     />
+                    {!isUnidentified && (
+                      <p className="mt-1.5 text-[11px] text-brand-muted">
+                        Leave every part blank if the address is unknown.
+                      </p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-4">
@@ -845,18 +889,15 @@ export default function EncodeBlotterPage() {
                   </div>
 
                   <div className="sm:col-span-12">
-                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Place of Incident (Exact Text Written on Form) <span className="text-[#DC2626]">*</span>
-                      <FieldError show={submitted} message={errors.placeOfIncident} />
-                    </label>
-                    <input
-                      type="text"
+                    <AddressFields
+                      idPrefix="place"
+                      legend="Place of Incident (as written on the form)"
+                      houseLabel="House / Unit / Building / Landmark"
                       required
-                      value={placeOfIncident}
-                      onChange={(e) => setPlaceOfIncident(e.target.value)}
-                      data-ocr={ocrHighlight}
-                      placeholder="e.g., 14th Floor Hallway, Light Residences Tower 1, Boni Ave"
-                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
+                      value={placeAddr}
+                      onChange={setPlaceAddr}
+                      errors={submitted ? placeAddrErrors : {}}
+                      ocrHighlight={ocrHighlight}
                     />
                   </div>
                 </div>
@@ -1106,6 +1147,11 @@ export default function EncodeBlotterPage() {
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
                 <VerificationBadge status={verificationForSave} />
+                {addressNeedsReview && (
+                  <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+                    Address needs review
+                  </span>
+                )}
                 <span className="text-brand-muted">
                   {verificationForSave === "Pending Verification"
                     ? "Saved as Pending Verification. It will not count in dashboards until verified."

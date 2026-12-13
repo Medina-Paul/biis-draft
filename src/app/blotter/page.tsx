@@ -17,7 +17,7 @@ import { computeRepeatRespondents, nameSimilarity } from "@/lib/fuzzy-match";
 import { MALAMIG_ZONES } from "@/lib/malamig-zones";
 import { downloadBlotterCsv } from "@/lib/export-csv";
 import { can, canViewCase } from "@/lib/permissions";
-import { maskAddress } from "@/lib/privacy";
+import { maskEntryAddress } from "@/lib/privacy";
 import type { CaseStatus, TriageTrack } from "@/lib/types";
 
 function RegistryContent() {
@@ -31,6 +31,7 @@ function RegistryContent() {
     [allEntries, activeRole]
   );
   const canExport = can(activeRole, "export");
+  const canSeeReviewFlag = can(activeRole, "overview_full"); // Captain
   const [query, setQuery] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [trackFilter, setTrackFilter] = useState<string>("ALL");
@@ -281,6 +282,11 @@ function RegistryContent() {
                       <span className="block tabular-nums text-[10px] text-brand-muted mt-0.5">
                         {entry.logbookRef}
                       </span>
+                      {canSeeReviewFlag && entry.addressNeedsReview && (
+                        <span className="mt-1 inline-block px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+                          Address needs review
+                        </span>
+                      )}
                     </td>
                     <td className="py-3 px-3 whitespace-nowrap align-top tabular-nums text-xs text-brand-muted tabular-nums">
                       <div>{entry.incidentDate}</div>
@@ -291,7 +297,7 @@ function RegistryContent() {
                         {entry.complainantName}
                       </div>
                       <div className="text-[11px] text-brand-muted max-w-[155px] truncate">
-                        {maskAddress(entry.complainantAddress)}
+                        {maskEntryAddress(entry.complainantAddressParts, entry.complainantAddress)}
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top">
@@ -316,7 +322,7 @@ function RegistryContent() {
                         {entry.isUnidentified
                           ? "Unidentified (PNP)"
                           : entry.respondentAddress
-                          ? maskAddress(entry.respondentAddress)
+                          ? maskEntryAddress(entry.respondentAddressParts, entry.respondentAddress)
                           : "Address not provided"}
                       </div>
                     </td>

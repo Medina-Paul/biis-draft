@@ -27,6 +27,19 @@ export interface CaseUpdate {
 
 export type VerificationStatus = "Pending Verification" | "Verified";
 
+/**
+ * Structured address (R07: controlled lists for locations).
+ * `street` is a listed street/area, "Outside Barangay Malamig", or, when `streetOther` is true,
+ * a typed street name that is not in the controlled list.
+ */
+export interface AddressParts {
+  street: string;
+  streetOther?: boolean;
+  houseUnit: string;
+  barangay: string;
+  city: string;
+}
+
 /** Append-only record of a status, track or referral change. */
 export interface StatusHistoryItem {
   id: string;
@@ -88,6 +101,12 @@ export interface BlotterEntry {
   verifiedAt?: string;
   statusHistory?: StatusHistoryItem[];
   corrections?: CorrectionRecord[];
+  /** Structured address parts. Absent on older records, which keep their full address string. */
+  complainantAddressParts?: AddressParts;
+  respondentAddressParts?: AddressParts;
+  placeOfIncidentParts?: AddressParts;
+  /** True when a street was typed as "Other (specify)" and needs a person's review. */
+  addressNeedsReview?: boolean;
   isLocked: boolean;
   lockedAt?: string;
   encodedBy: string;
