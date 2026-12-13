@@ -25,6 +25,34 @@ export interface CaseUpdate {
   notes: string;
 }
 
+export type VerificationStatus = "Pending Verification" | "Verified";
+
+/** Append-only record of a status, track or referral change. */
+export interface StatusHistoryItem {
+  id: string;
+  timestamp: string;
+  actor: string;
+  role: UserRole;
+  kind: "status" | "track" | "referral";
+  from: string;
+  to: string;
+  referredTo?: string;
+  reason: string;
+}
+
+/** Append-only correction to a locked entry. The previous value is always kept. */
+export interface CorrectionRecord {
+  id: string;
+  timestamp: string;
+  actor: string;
+  role: UserRole;
+  field: string;
+  fieldLabel: string;
+  previousValue: string;
+  newValue: string;
+  reason: string;
+}
+
 export interface BlotterEntry {
   id: string;
   entryNo: string;
@@ -55,6 +83,11 @@ export interface BlotterEntry {
   referredTo?: string;
   sourceMode: "manual" | "ocr_assisted";
   scanImageDataUrl?: string;
+  verificationStatus: VerificationStatus;
+  verifiedBy?: string;
+  verifiedAt?: string;
+  statusHistory?: StatusHistoryItem[];
+  corrections?: CorrectionRecord[];
   isLocked: boolean;
   lockedAt?: string;
   encodedBy: string;
@@ -75,14 +108,39 @@ export interface AuditLogEntry {
     | "EXPORT_REPORT"
     | "OCR_EXTRACT"
     | "TOGGLE_SETTING"
-    | "VIEW_RECORD";
+    | "VIEW_RECORD"
+    | "VIEW_SENSITIVE"
+    | "ACCESS_DENIED"
+    | "VERIFY_ENTRY"
+    | "UPDATE_READINESS"
+    | "SETTINGS_CHANGE"
+    | "EXPORT_CSV"
+    | "CORRECTION"
+    | "BACKUP_RUN"
+    | "THRESHOLD_CHANGE";
   entityId: string;
   details: string;
+}
+
+export interface ReadinessChecklist {
+  pbApproval: boolean;
+  privacyImpactAssessment: boolean;
+  dpoDesignated: boolean;
+}
+
+/** Rule-based threshold: N or more incidents in the same zone within D days. */
+export interface ThresholdRule {
+  count: number;
+  days: number;
 }
 
 export interface SystemSettings {
   heatmapEnabled: boolean;
   ocrEnabled: boolean;
+  readiness: ReadinessChecklist;
+  threshold: ThresholdRule;
+  /** Mock timestamp of the last (simulated) backup. */
+  lastBackupAt: string;
 }
 
 export interface PotentialMatch {

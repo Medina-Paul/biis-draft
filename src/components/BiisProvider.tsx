@@ -6,13 +6,39 @@ import type {
   BlotterEntry,
   CaseStatus,
   CaseUpdate,
+  CorrectionRecord,
+  ReadinessChecklist,
+  StatusHistoryItem,
   SystemSettings,
   TriageTrack,
   UserRole,
+  VerificationStatus,
 } from "@/lib/types";
-import { getZoneCoords } from "@/lib/malamig-zones";
+import { COMPLAINT_CATEGORIES, getZoneCoords, MALAMIG_ZONES } from "@/lib/malamig-zones";
+import { allowedStatusChanges, can } from "@/lib/permissions";
+import { CORRECTABLE_FIELDS, type CorrectableField } from "@/lib/corrections";
 
 const STORAGE_KEY = "biis_malamig_state_v1";
+
+const DEFAULT_READINESS: ReadinessChecklist = {
+  pbApproval: false,
+  privacyImpactAssessment: false,
+  dpoDesignated: false,
+};
+
+const DEFAULT_SETTINGS: SystemSettings = {
+  heatmapEnabled: true,
+  ocrEnabled: true,
+  readiness: DEFAULT_READINESS,
+  threshold: { count: 3, days: 30 },
+  lastBackupAt: "2026-12-12T02:00:00+08:00", // mock value
+};
+
+export const READINESS_LABELS: Record<keyof ReadinessChecklist, string> = {
+  pbApproval: "Punong Barangay approval",
+  privacyImpactAssessment: "Privacy Impact Assessment completed",
+  dpoDesignated: "Data Protection Officer designated",
+};
 
 export const ROLE_META: Record<
   UserRole,
@@ -70,10 +96,15 @@ export interface NewBlotterInput {
   referredTo?: string;
   sourceMode: "manual" | "ocr_assisted";
   scanImageDataUrl?: string;
+  verificationStatus: VerificationStatus;
 }
 
 interface BiisContextValue {
+  hydrated: boolean;
   entries: BlotterEntry[];
+  /** Only Verified records feed dashboards and the hotspot map. */
+  verifiedEntries: BlotterEntry[];
+  pendingVerificationCount: number;
   auditLogs: AuditLogEntry[];
   settings: SystemSettings;
   activeRole: UserRole;
@@ -91,7 +122,17 @@ interface BiisContextValue {
     }
   ) => void;
   voidEntry: (id: string, reason: string) => void;
-  toggleSetting: (key: keyof SystemSettings) => void;
+  verifyEntry: (id: string) => void;
+  toggleSetting: (key: "heatmapEnabled" | "ocrEnabled") => void;
+  setReadiness: (key: keyof ReadinessChecklist, value: boolean) => void;
+  setThreshold: (count: number, days: number) => void;
+  runBackup: () => void;
+  correctEntry: (
+    id: string,
+    field: CorrectableField,
+    newValue: string,
+    reason: string
+  ) => boolean;
   recordAudit: (action: AuditLogEntry["action"], entityId: string, details: string) => void;
   resetDemoData: () => void;
   nextEntryNumber: string;
@@ -137,10 +178,7 @@ export function BiisProvider({
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>(() =>
     buildInitialAuditLogs(initialEntries)
   );
-  const [settings, setSettings] = useState<SystemSettings>({
-    heatmapEnabled: true,
-    ocrEnabled: true,
-  });
+  const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [activeRole, setActiveRole] = useState<UserRole>("captain");
   const [hydrated, setHydrated] = useState(false);
 
@@ -150,13 +188,24 @@ export function BiisProvider({
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed.entries) && parsed.entries.length > 0) {
-          setEntries(parsed.entries);
+          // Records saved before verification states existed count as Verified.
+          setEntries(
+            (parsed.entries as BlotterEntry[]).map((e) => ({
+              ...e,
+              verificationStatus: e.verificationStatus ?? "Verified",
+            }))
+          );
         }
         if (Array.isArray(parsed.auditLogs)) {
           setAuditLogs(parsed.auditLogs);
         }
         if (parsed.settings) {
-          setSettings(parsed.settings);
+          setSettings({
+            ...DEFAULT_SETTINGS,
+            ...parsed.settings,
+            readiness: { ...DEFAULT_READINESS, ...(parsed.settings.readiness ?? {}) },
+            threshold: { ...DEFAULT_SETTINGS.threshold, ...(parsed.settings.threshold ?? {}) },
+          });
         }
         if (parsed.activeRole) {
           setActiveRole(parsed.activeRole);
@@ -248,6 +297,9 @@ export function BiisProvider({
       referredTo: input.referredTo?.trim() || undefined,
       sourceMode: input.sourceMode,
       scanImageDataUrl: input.scanImageDataUrl,
+      verificationStatus: input.verificationStatus,
+      verifiedBy: input.verificationStatus === "Verified" ? actor : undefined,
+      verifiedAt: input.verificationStatus === "Verified" ? nowIso : undefined,
       isLocked: false,
       encodedBy: actor,
       updates: [
@@ -258,7 +310,11 @@ export function BiisProvider({
           authorRole: activeRole,
           updateType: "status_change",
           notes: `Encoded via ${
-            input.sourceMode === "ocr_assisted" ? "OCR-assisted verification" : "1:1 manual intake"
+            input.sourceMode === "ocr_assisted"
+              ? input.verificationStatus === "Verified"
+                ? "OCR-assisted extraction (verified against the paper form)"
+                : "OCR-assisted extraction (PENDING VERIFICATION)"
+              : "direct 1:1 manual intake"
           } (${input.logbookRef || "Physical Form"}) and triaged to ${input.triageTrack}.`,
         },
       ],
@@ -268,12 +324,46 @@ export function BiisProvider({
     recordAudit(
       input.sourceMode === "ocr_assisted" ? "OCR_EXTRACT" : "CREATE_ENTRY",
       entryNo,
-      `Created blotter ${entryNo} (${created.natureOfComplaint}) — Triaged to ${created.triageTrack}.`
+      `Created blotter ${entryNo} (${created.natureOfComplaint}) — Triaged to ${created.triageTrack}. Record state: ${created.verificationStatus}.`
     );
     return created;
   };
 
+  const verifyEntry = (id: string) => {
+    if (!can(activeRole, "verify")) return;
+    const target = entries.find((e) => e.id === id);
+    if (!target || target.verificationStatus === "Verified") return;
+    const nowIso = new Date().toISOString();
+    const actor = ROLE_META[activeRole].actorName;
+
+    setEntries((prev) =>
+      prev.map((entry) => {
+        if (entry.id !== id || entry.verificationStatus === "Verified") return entry;
+        return {
+          ...entry,
+          verificationStatus: "Verified",
+          verifiedBy: actor,
+          verifiedAt: nowIso,
+          updates: [
+            ...entry.updates,
+            {
+              id: `${entry.entryNo}-verify-${Date.now()}`,
+              timestamp: nowIso,
+              author: actor,
+              authorRole: activeRole,
+              updateType: "status_change",
+              notes:
+                "Extracted fields checked against the physical form. Record marked Verified and now counts in dashboards.",
+            },
+          ],
+        };
+      })
+    );
+    recordAudit("VERIFY_ENTRY", target.entryNo, "Confirmed OCR-extracted fields against the physical form. State: Verified.");
+  };
+
   const lockEntry = (id: string) => {
+    if (!can(activeRole, "lock")) return;
     const nowIso = new Date().toISOString();
     const actor = ROLE_META[activeRole].actorName;
     let lockedNo = id;
@@ -313,14 +403,50 @@ export function BiisProvider({
       referredTo?: string;
     }
   ) => {
+    // Simulated server-side check: only roles allowed to update cases, and only their statuses.
+    if (!can(activeRole, "update_status")) return;
+    if (payload.newStatus && !allowedStatusChanges(activeRole).includes(payload.newStatus)) return;
+    if (payload.newTrack && activeRole !== "captain") return;
+    const target = entries.find((e) => e.id === id);
+    if (!target) return;
+    const targetNo = target.entryNo;
     const nowIso = new Date().toISOString();
     const actor = ROLE_META[activeRole].actorName;
-    let targetNo = id;
+    const reason = payload.notes.trim();
+
+    // Append-only history of status, track and referral changes (who, when, to whom, why).
+    const makeHistory = (
+      kind: StatusHistoryItem["kind"],
+      from: string,
+      to: string,
+      referredTo?: string
+    ): StatusHistoryItem => ({
+      id: `${targetNo}-h-${kind}-${Date.now()}`,
+      timestamp: nowIso,
+      actor,
+      role: activeRole,
+      kind,
+      from,
+      to,
+      referredTo,
+      reason,
+    });
+    const newHistory: StatusHistoryItem[] = [];
+    if (payload.newStatus && payload.newStatus !== target.status) {
+      newHistory.push(makeHistory("status", target.status, payload.newStatus, payload.referredTo));
+    }
+    if (payload.newTrack && payload.newTrack !== target.triageTrack) {
+      newHistory.push(makeHistory("track", target.triageTrack, payload.newTrack));
+    }
+    if (payload.referredTo !== undefined && payload.referredTo !== (target.referredTo ?? "")) {
+      newHistory.push(
+        makeHistory("referral", target.referredTo ?? "None", payload.referredTo, payload.referredTo)
+      );
+    }
 
     setEntries((prev) =>
       prev.map((entry) => {
         if (entry.id !== id) return entry;
-        targetNo = entry.entryNo;
         const update: CaseUpdate = {
           id: `${entry.entryNo}-u-${Date.now()}`,
           timestamp: nowIso,
@@ -334,6 +460,7 @@ export function BiisProvider({
           status: payload.newStatus ?? entry.status,
           triageTrack: payload.newTrack ?? entry.triageTrack,
           referredTo: payload.referredTo !== undefined ? payload.referredTo : entry.referredTo,
+          statusHistory: [...(entry.statusHistory ?? []), ...newHistory],
           updates: [...entry.updates, update],
         };
       })
@@ -348,6 +475,7 @@ export function BiisProvider({
   };
 
   const voidEntry = (id: string, reason: string) => {
+    if (!can(activeRole, "void")) return;
     const nowIso = new Date().toISOString();
     const actor = ROLE_META[activeRole].actorName;
     let targetNo = id;
@@ -378,29 +506,165 @@ export function BiisProvider({
     recordAudit("ADMIN_VOID", targetNo, `Admin voided entry with reason: ${reason.trim()}`);
   };
 
-  const toggleSetting = (key: keyof SystemSettings) => {
-    setSettings((prev) => {
-      const next = { ...prev, [key]: !prev[key] };
-      recordAudit(
-        "TOGGLE_SETTING",
-        "system_settings",
-        `Set ${key} to ${next[key] ? "ENABLED" : "DISABLED"}.`
-      );
-      return next;
-    });
+  const toggleSetting = (key: "heatmapEnabled" | "ocrEnabled") => {
+    if (!can(activeRole, "admin")) return;
+    const nextValue = !settings[key];
+    setSettings((prev) => ({ ...prev, [key]: nextValue }));
+    recordAudit(
+      "SETTINGS_CHANGE",
+      "system_settings",
+      `Set ${key} to ${nextValue ? "ENABLED" : "DISABLED"}.`
+    );
   };
 
-  const resetDemoData = () => {
-    window.localStorage.removeItem(STORAGE_KEY);
-    setEntries(initialEntries);
-    setAuditLogs(buildInitialAuditLogs(initialEntries));
-    setSettings({ heatmapEnabled: true, ocrEnabled: true });
+  const setReadiness = (key: keyof ReadinessChecklist, value: boolean) => {
+    if (!can(activeRole, "admin")) return;
+    setSettings((prev) => ({
+      ...prev,
+      readiness: { ...prev.readiness, [key]: value },
+    }));
+    recordAudit(
+      "UPDATE_READINESS",
+      "deployment_readiness",
+      `${READINESS_LABELS[key]}: ${value ? "CONFIRMED" : "NOT CONFIRMED"}.`
+    );
   };
+
+  const setThreshold = (count: number, days: number) => {
+    if (!can(activeRole, "admin")) return;
+    const safeCount = Math.min(50, Math.max(1, Math.round(count)));
+    const safeDays = Math.min(365, Math.max(1, Math.round(days)));
+    const previous = settings.threshold;
+    if (previous.count === safeCount && previous.days === safeDays) return;
+    setSettings((prev) => ({ ...prev, threshold: { count: safeCount, days: safeDays } }));
+    recordAudit(
+      "THRESHOLD_CHANGE",
+      "threshold_rule",
+      `Threshold rule changed from ${previous.count} incidents / ${previous.days} days to ${safeCount} incidents / ${safeDays} days.`
+    );
+  };
+
+  const runBackup = () => {
+    if (!can(activeRole, "admin")) return;
+    const nowIso = new Date().toISOString();
+    setSettings((prev) => ({ ...prev, lastBackupAt: nowIso }));
+    recordAudit(
+      "BACKUP_RUN",
+      "backup",
+      `Simulated backup run (${entries.length} records, ${auditLogs.length} audit events). No data left the browser.`
+    );
+  };
+
+  /** Captain-only correction of a locked entry. The previous value is kept in the history. */
+  const correctEntry = (
+    id: string,
+    field: CorrectableField,
+    newValue: string,
+    reason: string
+  ): boolean => {
+    if (!can(activeRole, "correct")) return false;
+    const target = entries.find((e) => e.id === id);
+    const trimmedReason = reason.trim();
+    const trimmedValue = newValue.trim();
+    if (!target || !target.isLocked || !trimmedReason || !trimmedValue) return false;
+
+    const previousValue = String(target[field] ?? "");
+    if (previousValue === trimmedValue) return false;
+    // Controlled lists stay controlled when correcting.
+    if (
+      field === "natureOfComplaint" &&
+      !(COMPLAINT_CATEGORIES as readonly string[]).includes(trimmedValue)
+    )
+      return false;
+    if (
+      field === "locationZone" &&
+      !MALAMIG_ZONES.some(
+        (z) => z.name === trimmedValue && (z.type === "outside") === !target.withinJurisdiction
+      )
+    )
+      return false;
+
+    const nowIso = new Date().toISOString();
+    const actor = ROLE_META[activeRole].actorName;
+    const label = CORRECTABLE_FIELDS[field];
+    const correction: CorrectionRecord = {
+      id: `${target.entryNo}-corr-${Date.now()}`,
+      timestamp: nowIso,
+      actor,
+      role: activeRole,
+      field,
+      fieldLabel: label,
+      previousValue,
+      newValue: trimmedValue,
+      reason: trimmedReason,
+    };
+
+    setEntries((prev) =>
+      prev.map((entry) => {
+        if (entry.id !== id) return entry;
+        const next: BlotterEntry = {
+          ...entry,
+          [field]: trimmedValue,
+          corrections: [...(entry.corrections ?? []), correction],
+          updates: [
+            ...entry.updates,
+            {
+              id: `${entry.entryNo}-corr-note-${Date.now()}`,
+              timestamp: nowIso,
+              author: actor,
+              authorRole: activeRole,
+              updateType: "addendum",
+              notes: `CORRECTION (${label}): previous value kept in history. Reason: ${trimmedReason}`,
+            },
+          ],
+        };
+        if (field === "locationZone") {
+          const coords = getZoneCoords(trimmedValue, entry.entryNo);
+          next.lat = entry.withinJurisdiction ? coords.lat : null;
+          next.lng = entry.withinJurisdiction ? coords.lng : null;
+        }
+        return next;
+      })
+    );
+    recordAudit(
+      "CORRECTION",
+      target.entryNo,
+      `Corrected ${label}. Previous value kept in history. Reason: ${trimmedReason}`
+    );
+    return true;
+  };
+
+  /** Demo reset: restores seed records and settings. The audit trail is kept and gains an entry. */
+  const resetDemoData = () => {
+    if (!can(activeRole, "admin")) return;
+    setEntries(initialEntries);
+    setSettings(DEFAULT_SETTINGS);
+    recordAudit(
+      "SETTINGS_CHANGE",
+      "demo_data",
+      `Demo data reset to the seeded records (${initialEntries.length}). Audit trail preserved.`
+    );
+  };
+
+  const verifiedEntries = useMemo(
+    () => entries.filter((e) => e.verificationStatus === "Verified"),
+    [entries]
+  );
+  const pendingVerificationCount = useMemo(
+    () =>
+      entries.filter(
+        (e) => e.verificationStatus === "Pending Verification" && e.status !== "Voided"
+      ).length,
+    [entries]
+  );
 
   return (
     <BiisContext.Provider
       value={{
+        hydrated,
         entries,
+        verifiedEntries,
+        pendingVerificationCount,
         auditLogs,
         settings,
         activeRole,
@@ -409,7 +673,12 @@ export function BiisProvider({
         lockEntry,
         addCaseUpdate,
         voidEntry,
+        verifyEntry,
         toggleSetting,
+        setReadiness,
+        setThreshold,
+        runBackup,
+        correctEntry,
         recordAudit,
         resetDemoData,
         nextEntryNumber,

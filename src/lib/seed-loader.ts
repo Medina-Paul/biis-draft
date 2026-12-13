@@ -126,6 +126,9 @@ export function loadSeedBlotterEntries(): BlotterEntry[] {
       status,
       referredTo,
       sourceMode: i % 9 === 0 ? "ocr_assisted" : "manual",
+      verificationStatus: "Verified",
+      verifiedBy: i % 2 === 0 ? "Desk Officer M. Reyes" : "Desk Officer A. Villanueva",
+      verifiedAt: `${dateFiled}T09:30:00+08:00`,
       isLocked: isFinalized,
       lockedAt: isFinalized ? `${dateFiled}T16:30:00+08:00` : undefined,
       encodedBy: i % 2 === 0 ? "Desk Officer M. Reyes" : "Desk Officer A. Villanueva",
@@ -162,6 +165,107 @@ export function loadSeedBlotterEntries(): BlotterEntry[] {
       ],
     });
   }
+
+  // Two demo records that came from OCR-assisted intake and still await human verification.
+  const maxNumber = entries.reduce((max, e) => {
+    const n = Number.parseInt(e.entryNo.match(/(\d+)$/)?.[1] ?? "0", 10);
+    return Math.max(max, n);
+  }, 0);
+
+  const pendingSeeds: Array<
+    Pick<
+      BlotterEntry,
+      | "logbookRef"
+      | "dateFiled"
+      | "complainantName"
+      | "age"
+      | "sex"
+      | "civilStatus"
+      | "complainantAddress"
+      | "complainantContact"
+      | "respondentName"
+      | "respondentAddress"
+      | "respondentContact"
+      | "incidentDate"
+      | "incidentTime"
+      | "placeOfIncident"
+      | "locationZone"
+      | "natureOfComplaint"
+      | "statementOfComplaint"
+    >
+  > = [
+    {
+      logbookRef: "Book 2, p. 16",
+      dateFiled: "2026-12-09",
+      complainantName: "Rosario Dimagiba",
+      age: 38,
+      sex: "Female",
+      civilStatus: "Married",
+      complainantAddress: "27 Ligaya St., Brgy. Malamig, Mandaluyong",
+      complainantContact: "0917-000-0046",
+      respondentName: "Alfonso Carandang",
+      respondentAddress: "29 Ligaya St., Brgy. Malamig, Mandaluyong",
+      respondentContact: "0918-000-0146",
+      incidentDate: "2026-12-08",
+      incidentTime: "21:30",
+      placeOfIncident: "In front of 27 Ligaya St., Brgy. Malamig",
+      locationZone: "Ligaya Street",
+      natureOfComplaint: "Noise/Disturbance",
+      statementOfComplaint:
+        "Extracted draft: Complainant reported loud videoke singing from the neighboring house past 9 PM on a weeknight. Staff must verify details against the handwritten scan.",
+    },
+    {
+      logbookRef: "Book 2, p. 17",
+      dateFiled: "2026-12-10",
+      complainantName: "Benedict Salonga",
+      age: 45,
+      sex: "Male",
+      civilStatus: "Married",
+      complainantAddress: "Unit 1706 Tower 2, Light Residences, Boni Ave, Brgy. Malamig",
+      complainantContact: "0917-000-0047",
+      respondentName: "Lourdes Ferrer",
+      respondentAddress: "Unit 1708 Tower 2, Light Residences, Boni Ave, Brgy. Malamig",
+      respondentContact: "0918-000-0147",
+      incidentDate: "2026-12-10",
+      incidentTime: "06:50",
+      placeOfIncident: "17th Floor Corridor, Light Residences Tower 2",
+      locationZone: "Boni Avenue (Light Residences / Condo Corridor)",
+      natureOfComplaint: "Rental/Condo Dispute",
+      statementOfComplaint:
+        "Extracted draft: Complainant stated that the neighboring unit's water heater leaked into the shared corridor wall. Staff must verify details against the handwritten scan.",
+    },
+  ];
+
+  pendingSeeds.forEach((seed, idx) => {
+    const entryNo = `BLM-2026-${String(maxNumber + idx + 1).padStart(4, "0")}`;
+    const coords = getZoneCoords(seed.locationZone, entryNo);
+    entries.push({
+      id: entryNo.toLowerCase(),
+      entryNo,
+      ...seed,
+      isUnidentified: false,
+      respondentIsResident: true,
+      lat: coords.lat,
+      lng: coords.lng,
+      withinJurisdiction: true,
+      triageTrack: "Lupon",
+      status: "Active",
+      sourceMode: "ocr_assisted",
+      verificationStatus: "Pending Verification",
+      isLocked: false,
+      encodedBy: "Desk Officer M. Reyes",
+      updates: [
+        {
+          id: `${entryNo}-u1`,
+          timestamp: `${seed.dateFiled}T10:00:00+08:00`,
+          author: "Desk Officer M. Reyes",
+          authorRole: "desk_officer",
+          updateType: "status_change",
+          notes: `Encoded via OCR-assisted extraction (PENDING VERIFICATION) (${seed.logbookRef}) and triaged to Lupon.`,
+        },
+      ],
+    });
+  });
 
   return entries.sort((a, b) => b.entryNo.localeCompare(a.entryNo));
 }

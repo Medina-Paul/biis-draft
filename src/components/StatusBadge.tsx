@@ -1,4 +1,4 @@
-import type { CaseStatus, TriageTrack } from "@/lib/types";
+import type { CaseStatus, TriageTrack, VerificationStatus } from "@/lib/types";
 
 const STATUS_STYLES: Record<CaseStatus, string> = {
   Active: "bg-brand-gray text-brand-navy border-brand-royal",
@@ -24,6 +24,21 @@ export function StatusBadge({ status }: { status: CaseStatus }) {
       className={`inline-flex items-center px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider border ${
         STATUS_STYLES[status] ?? "bg-gray-100 text-gray-800 border-gray-400"
       }`}
+    >
+      {status}
+    </span>
+  );
+}
+
+const VERIFICATION_STYLES: Record<VerificationStatus, string> = {
+  Verified: "bg-[#ECFDF3] text-[#166534] border-[#16A34A]",
+  "Pending Verification": "bg-[#FEF6E7] text-[#92400E] border-[#D97706]",
+};
+
+export function VerificationBadge({ status }: { status: VerificationStatus }) {
+  return (
+    <span
+      className={`inline-flex items-center px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider border ${VERIFICATION_STYLES[status]}`}
     >
       {status}
     </span>

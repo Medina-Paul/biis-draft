@@ -18,6 +18,8 @@ import {
 } from "lucide-react";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
 import { ROLE_META, useBiis } from "./BiisProvider";
+import { AccessRestricted } from "./AccessRestricted";
+import { can, routeCapability, type Capability } from "@/lib/permissions";
 import type { UserRole } from "@/lib/types";
 
 interface NavItem {
@@ -26,14 +28,15 @@ interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   requiresHeatmap?: boolean;
+  capability?: Capability;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { index: "01", label: "Overview", href: "/", icon: LayoutGrid },
-  { index: "02", label: "Encode Blotter", href: "/blotter/new", icon: FilePlus2 },
-  { index: "03", label: "Blotter Registry", href: "/blotter", icon: FolderSearch },
-  { index: "04", label: "Hotspot Map", href: "/heatmap", icon: MapPin, requiresHeatmap: true },
-  { index: "05", label: "Admin & Audit", href: "/admin", icon: ShieldCheck },
+  { index: "02", label: "Encode Blotter", href: "/blotter/new", icon: FilePlus2, capability: "encode" },
+  { index: "03", label: "Blotter Registry", href: "/blotter", icon: FolderSearch, capability: "registry" },
+  { index: "04", label: "Hotspot Map", href: "/heatmap", icon: MapPin, requiresHeatmap: true, capability: "heatmap" },
+  { index: "05", label: "Admin & Audit", href: "/admin", icon: ShieldCheck, capability: "admin" },
 ];
 
 function getPageMeta(pathname: string) {
@@ -48,8 +51,14 @@ function getPageMeta(pathname: string) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { settings, activeRole, setActiveRole } = useBiis();
+  const { settings, activeRole, setActiveRole, hydrated } = useBiis();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const requiredCapability = routeCapability(pathname);
+  const routeAllowed = !requiredCapability || can(activeRole, requiredCapability);
+  const visibleNavItems = NAV_ITEMS.filter(
+    (item) => !item.capability || can(activeRole, item.capability)
+  );
   const [clock, setClock] = useState<string>("");
 
   useEffect(() => {
@@ -133,7 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <p className="px-2 pb-2 text-[10px] uppercase tracking-[0.16em] text-white/80">
           Modules
         </p>
-        {NAV_ITEMS.map((item) => {
+        {visibleNavItems.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
           const disabledByCaptain = item.requiresHeatmap && !settings.heatmapEnabled;
@@ -189,6 +198,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <p className="mt-1.5 text-[11px] text-white/80 leading-snug">
           Active: <span className="text-white">{ROLE_META[activeRole].actorName}</span>
         </p>
+        <p className="mt-1.5 text-[11px] text-white/80 leading-snug">
+          Role switcher is a demo control. Production uses authenticated accounts.
+        </p>
       </div>
 
       {/* Barangay Hall Footer Metadata */}
@@ -229,8 +241,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-[264px] flex flex-col min-w-0">
+        <div className="sticky top-0 z-20 no-print">
+        {/* Persistent mock-data notice */}
+        <div
+          role="note"
+          className="bg-brand-gray border-b border-brand-rule px-4 lg:px-8 py-1 text-[11px] text-brand-muted"
+        >
+          <span className="font-bold text-brand-navy">MOCK DATA:</span> development and testing
+          only. No live barangay records.
+        </div>
+
         {/* Top Utility Bar */}
-        <header className="sticky top-0 z-20 h-14 bg-white border-b border-brand-rule px-4 lg:px-8 flex items-center justify-between gap-4 no-print">
+        <header className="h-14 bg-white border-b border-brand-rule px-4 lg:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -257,7 +279,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <span className="hidden sm:inline-flex items-center px-2 py-1 text-[10px] font-bold uppercase tracking-wider bg-brand-gray text-brand-navy border border-brand-rule tabular-nums">
               {ROLE_META[activeRole].short}
             </span>
-            {pathname !== "/blotter/new" && (
+            {pathname !== "/blotter/new" && can(activeRole, "encode") && (
               <Link
                 href="/blotter/new"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors"
@@ -269,10 +291,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
           </div>
         </header>
+        </div>
 
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {children}
+          {!hydrated ? (
+            <div className="swiss-grid-card p-8 text-xs text-brand-muted">Loading workspace...</div>
+          ) : routeAllowed ? (
+            children
+          ) : (
+            <AccessRestricted attempted={pathname} />
+          )}
         </main>
 
         <footer className="no-print px-4 sm:px-6 lg:px-8 pb-4 max-w-[1440px] w-full mx-auto text-[11px] text-brand-muted">

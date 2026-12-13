@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import {
   Check,
   Database,
@@ -10,51 +10,45 @@ import {
   Sliders,
   X,
 } from "lucide-react";
-import { ROLE_META, useBiis } from "@/components/BiisProvider";
-import type { UserRole } from "@/lib/types";
+import { READINESS_LABELS, ROLE_META, useBiis } from "@/components/BiisProvider";
+import { can, type Capability } from "@/lib/permissions";
+import type { ReadinessChecklist, UserRole } from "@/lib/types";
 
-const PERMISSION_ROWS = [
+// Rows are generated from the shared permission map, so this matrix always matches enforcement.
+const PERMISSION_ROWS: { capability: string; cap: Capability }[] = [
+  { capability: "Full overview dashboard (names, watchlist; others see counts only)", cap: "overview_full" },
+  { capability: "Encode blotter / OCR assist", cap: "encode" },
+  { capability: "Verify OCR-extracted records", cap: "verify" },
+  { capability: "Blotter registry + record detail (Lupon: Under Mediation, Settled, CFA Issued only)", cap: "registry" },
+  { capability: "Reveal masked sensitive fields (reason logged)", cap: "reveal" },
+  { capability: "Update case status / referral (Lupon: Lupon statuses only)", cap: "update_status" },
+  { capability: "De-identified hotspot map", cap: "heatmap" },
+  { capability: "Export masked CSV (audit-logged)", cap: "export" },
+  { capability: "Correct a locked entry (written reason required)", cap: "correct" },
+  { capability: "Approve record voiding", cap: "void" },
+  { capability: "Admin, audit trail, settings", cap: "admin" },
+];
+
+const PRIVACY_CONTROLS: { control: string; status: string; note: string }[] = [
   {
-    capability: "Encode & Print Physical Blotter Mirror",
-    desk_officer: true,
-    lupon: false,
-    bantay_bayan: false,
-    captain: true,
+    control: "Encryption at rest",
+    status: "PLANNED · Phase 4",
+    note: "Not active in this prototype. Records sit unencrypted in browser storage.",
   },
   {
-    capability: "Fuzzy Repeat-Offender Potential Match Search",
-    desk_officer: true,
-    lupon: true,
-    bantay_bayan: false,
-    captain: true,
+    control: "Access controls",
+    status: "SIMULATED",
+    note: "Role rules are enforced in the UI only. Production needs authenticated accounts and server-side checks.",
   },
   {
-    capability: "Log Lupon Hearings, Settlements & CFA",
-    desk_officer: false,
-    lupon: true,
-    bantay_bayan: false,
-    captain: true,
+    control: "Audit logging",
+    status: "ACTIVE",
+    note: "Create, verify, reveal, export, void, access-denied and setting changes are logged.",
   },
   {
-    capability: "View Anonymized Hotspot Map (Area Counts)",
-    desk_officer: true,
-    lupon: true,
-    bantay_bayan: true,
-    captain: true,
-  },
-  {
-    capability: "Approve Record Voiding & Toggle Optional Modules",
-    desk_officer: false,
-    lupon: false,
-    bantay_bayan: false,
-    captain: true,
-  },
-  {
-    capability: "Inspect Immutable RA 10173 Audit Trail",
-    desk_officer: false,
-    lupon: false,
-    bantay_bayan: false,
-    captain: true,
+    control: "Retention and backup",
+    status: "PLANNED",
+    note: "Retention periods and backup procedures are not implemented yet.",
   },
 ];
 
@@ -67,7 +61,46 @@ export default function AdminAuditPage() {
     setActiveRole,
     resetDemoData,
     entries,
+    setReadiness,
+    runBackup,
   } = useBiis();
+
+  const [actionFilter, setActionFilter] = useState("ALL");
+  const [roleFilter, setRoleFilter] = useState("ALL");
+  const [auditSearch, setAuditSearch] = useState("");
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
+
+  const auditActions = useMemo(
+    () => Array.from(new Set(auditLogs.map((l) => l.action))).sort(),
+    [auditLogs]
+  );
+
+  const filteredLogs = useMemo(() => {
+    const q = auditSearch.trim().toLowerCase();
+    return auditLogs.filter((log) => {
+      if (actionFilter !== "ALL" && log.action !== actionFilter) return false;
+      if (roleFilter !== "ALL" && log.role !== roleFilter) return false;
+      if (!q) return true;
+      return (
+        log.actor.toLowerCase().includes(q) ||
+        log.entityId.toLowerCase().includes(q) ||
+        log.details.toLowerCase().includes(q) ||
+        log.action.toLowerCase().includes(q)
+      );
+    });
+  }, [auditLogs, actionFilter, roleFilter, auditSearch]);
+
+  const lastBackupLabel = new Date(settings.lastBackupAt).toLocaleString("en-PH", {
+    year: "numeric",
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+
+  const readinessKeys = Object.keys(READINESS_LABELS) as (keyof ReadinessChecklist)[];
+  const readyForPilot = readinessKeys.every((k) => settings.readiness[k]);
 
   const isCaptain = activeRole === "captain";
 
@@ -89,7 +122,7 @@ export default function AdminAuditPage() {
 
         <button
           type="button"
-          onClick={resetDemoData}
+          onClick={() => setShowResetConfirm(true)}
           className="h-9 px-3.5 bg-white hover:bg-brand-gray border border-brand-rule text-xs tabular-nums font-bold uppercase tracking-wider text-brand-muted hover:text-brand-navy inline-flex items-center gap-1.5 shrink-0"
         >
           <RotateCcw className="w-3.5 h-3.5" />
@@ -208,6 +241,118 @@ export default function AdminAuditPage() {
         </div>
       </section>
 
+      {/* Data Privacy + Deployment Readiness */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="swiss-grid-card p-6 border-t-4 border-t-brand-royal space-y-3">
+          <div className="pb-3 border-b border-brand-rule">
+            <span className="swiss-label text-brand-royal">RA 10173 · Control status</span>
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+              Data Privacy
+            </h2>
+          </div>
+          <ul className="divide-y divide-brand-rule">
+            {PRIVACY_CONTROLS.map((item) => (
+              <li key={item.control} className="py-3 space-y-1">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="text-sm font-bold text-brand-navy">{item.control}</span>
+                  <span
+                    className={`shrink-0 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                      item.status === "ACTIVE"
+                        ? "bg-[#ECFDF3] text-[#166534] border-[#16A34A]"
+                        : item.status === "SIMULATED"
+                        ? "bg-brand-gray text-brand-navy border-brand-royal"
+                        : "bg-[#FEF6E7] text-[#92400E] border-[#D97706]"
+                    }`}
+                  >
+                    {item.status}
+                  </span>
+                </div>
+                <p className="text-xs text-brand-muted leading-relaxed">{item.note}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div className="swiss-grid-card p-6 border-t-4 border-t-brand-royal space-y-3">
+          <div className="pb-3 border-b border-brand-rule">
+            <span className="swiss-label text-brand-royal">Captain only</span>
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+              Deployment Readiness
+            </h2>
+          </div>
+          <div className="space-y-2">
+            {readinessKeys.map((key) => (
+              <label
+                key={key}
+                className="flex items-center gap-2.5 text-sm text-brand-navy cursor-pointer"
+              >
+                <input
+                  type="checkbox"
+                  checked={settings.readiness[key]}
+                  disabled={!isCaptain}
+                  onChange={(e) => setReadiness(key, e.target.checked)}
+                  className="w-4 h-4 accent-brand-navy"
+                />
+                {READINESS_LABELS[key]}
+              </label>
+            ))}
+          </div>
+          <p
+            role="status"
+            className={`p-3 border text-xs font-bold uppercase tracking-wider ${
+              readyForPilot
+                ? "bg-[#ECFDF3] text-[#166534] border-[#16A34A]"
+                : "bg-[#FEF6E7] text-[#92400E] border-[#D97706]"
+            }`}
+          >
+            {readyForPilot
+              ? "READY FOR CONTROLLED PILOT"
+              : "Live-record processing: DEFERRED"}
+          </p>
+          <p className="text-[11px] text-brand-muted leading-relaxed">
+            Every change to this checklist is written to the audit trail. Checking all three items does not enable live processing in this prototype.
+          </p>
+        </div>
+      </section>
+
+      {/* Backup and recovery (simulated) */}
+      <section className="swiss-grid-card p-6 border-t-4 border-t-brand-royal space-y-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-brand-rule">
+          <div>
+            <span className="swiss-label text-brand-royal">Simulated</span>
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+              Backup & Recovery
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={runBackup}
+            disabled={!isCaptain}
+            className="h-9 px-4 bg-brand-royal hover:bg-brand-navy disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider transition-colors"
+          >
+            Run backup (simulated)
+          </button>
+        </div>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div>
+            <dt className="swiss-label">Last backup (mock)</dt>
+            <dd className="mt-1 font-bold text-brand-navy tabular-nums" role="status">
+              {lastBackupLabel}
+            </dd>
+          </div>
+          <div>
+            <dt className="swiss-label">Recovery target</dt>
+            <dd className="mt-1 font-bold text-brand-navy">Full restoration within 2 hours</dd>
+          </div>
+        </dl>
+        <p className="p-3 bg-[#FEF6E7] border border-[#D97706] text-xs font-semibold text-[#92400E]">
+          If the system is unavailable for more than 4 hours, use the paper blotter process.
+        </p>
+        <p className="text-[11px] text-brand-muted">
+          Running a backup here only records an audit entry. No data is copied or sent anywhere.
+        </p>
+      </section>
+
       {/* RBAC Matrix */}
       <section className="swiss-grid-card overflow-hidden">
         <div className="px-6 py-4 border-b border-brand-rule">
@@ -236,7 +381,7 @@ export default function AdminAuditPage() {
                   {(["desk_officer", "lupon", "bantay_bayan", "captain"] as UserRole[]).map(
                     (role) => (
                       <td key={role} className="py-3 px-4 text-center">
-                        {row[role] ? (
+                        {can(role, row.cap) ? (
                           <Check className="w-4 h-4 text-[#16A34A] mx-auto" />
                         ) : (
                           <X className="w-4 h-4 text-brand-rule mx-auto" />
@@ -257,12 +402,67 @@ export default function AdminAuditPage() {
           <div>
             <span className="swiss-label">Immutable Activity Monitor</span>
             <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-              System Audit Log ({auditLogs.length} events)
+              System Audit Log ({filteredLogs.length} of {auditLogs.length} events)
             </h2>
           </div>
           <span className="tabular-nums text-[11px] text-brand-muted">
             Newest First
           </span>
+        </div>
+
+        <div className="px-6 py-3 border-b border-brand-rule bg-brand-gray/50 flex flex-wrap items-end gap-3">
+          <div>
+            <label htmlFor="audit-action" className="swiss-label block mb-1">
+              Action
+            </label>
+            <select
+              id="audit-action"
+              value={actionFilter}
+              onChange={(e) => setActionFilter(e.target.value)}
+              className="h-9 px-2 bg-white border border-brand-rule text-xs font-medium"
+            >
+              <option value="ALL">All actions</option>
+              {auditActions.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="audit-role" className="swiss-label block mb-1">
+              Role
+            </label>
+            <select
+              id="audit-role"
+              value={roleFilter}
+              onChange={(e) => setRoleFilter(e.target.value)}
+              className="h-9 px-2 bg-white border border-brand-rule text-xs font-medium"
+            >
+              <option value="ALL">All roles</option>
+              {(Object.keys(ROLE_META) as UserRole[]).map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_META[r].label}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex-1 min-w-[180px]">
+            <label htmlFor="audit-search" className="swiss-label block mb-1">
+              Search
+            </label>
+            <input
+              id="audit-search"
+              type="text"
+              value={auditSearch}
+              onChange={(e) => setAuditSearch(e.target.value)}
+              placeholder="Actor, record number or details"
+              className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
+            />
+          </div>
+          <p className="text-[11px] text-brand-muted basis-full">
+            Audit entries are append-only. They cannot be edited or deleted, and a demo reset keeps them.
+          </p>
         </div>
 
         <div className="overflow-x-auto">
@@ -277,7 +477,7 @@ export default function AdminAuditPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-rule">
-              {auditLogs.map((log, idx) => (
+              {filteredLogs.map((log, idx) => (
                 <tr key={log.id} className={idx % 2 === 1 ? "bg-brand-gray/50" : "bg-white"}>
                   <td className="py-2.5 px-3 tabular-nums text-[11px] text-brand-muted whitespace-nowrap tabular-nums">
                     {log.timestamp.replace("T", " ").slice(0, 19)}
@@ -303,6 +503,49 @@ export default function AdminAuditPage() {
           </table>
         </div>
       </section>
+
+      {/* Reset confirmation (Captain only, audit-logged) */}
+      {showResetConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/55"
+            onClick={() => setShowResetConfirm(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-title"
+            className="relative bg-white w-full max-w-md border-t-4 border-t-[#DC2626] border border-brand-rule p-6 space-y-4 z-10"
+          >
+            <h3 id="reset-title" className="font-display text-base font-bold text-brand-navy">
+              Reset demo data?
+            </h3>
+            <p className="text-xs text-brand-muted leading-relaxed">
+              This restores the seeded dummy records and default settings. Records you encoded and any corrections will be removed. The audit trail is kept and this reset is logged.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                onClick={() => setShowResetConfirm(false)}
+                className="h-9 px-4 bg-white border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  resetDemoData();
+                  setShowResetConfirm(false);
+                }}
+                className="h-9 px-4 bg-[#DC2626] hover:bg-[#991B1B] text-white text-xs font-bold uppercase tracking-wider"
+              >
+                Reset demo data
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

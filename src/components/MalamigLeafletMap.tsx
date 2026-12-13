@@ -4,7 +4,15 @@ import React, { useEffect, useRef } from "react";
 import L from "leaflet";
 import "leaflet.heat";
 import { BARANGAY_INFO, MALAMIG_ZONES } from "@/lib/malamig-zones";
-import type { BlotterEntry } from "@/lib/types";
+import type { TriageTrack } from "@/lib/types";
+
+/** De-identified map point: no names, contact numbers, addresses or narratives. */
+export interface HeatPoint {
+  lat: number | null;
+  lng: number | null;
+  withinJurisdiction: boolean;
+  triageTrack: TriageTrack;
+}
 
 export interface ZoneSummaryRow {
   zoneName: string;
@@ -16,7 +24,7 @@ export interface ZoneSummaryRow {
 }
 
 interface Props {
-  entries: BlotterEntry[];
+  entries: HeatPoint[];
   zoneSummaries: ZoneSummaryRow[];
   showHeat: boolean;
   showMarkers: boolean;

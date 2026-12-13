@@ -12,17 +12,25 @@ import {
   X,
 } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
-import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
+import { StatusBadge, TrackBadge, VerificationBadge } from "@/components/StatusBadge";
 import { computeRepeatRespondents, nameSimilarity } from "@/lib/fuzzy-match";
 import { MALAMIG_ZONES } from "@/lib/malamig-zones";
 import { downloadBlotterCsv } from "@/lib/export-csv";
+import { can, canViewCase } from "@/lib/permissions";
+import { maskAddress } from "@/lib/privacy";
 import type { CaseStatus, TriageTrack } from "@/lib/types";
 
 function RegistryContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
 
-  const { entries, recordAudit } = useBiis();
+  const { entries: allEntries, activeRole, recordAudit } = useBiis();
+  // Lupon Secretary only sees Under Mediation, Settled and CFA Issued cases.
+  const entries = useMemo(
+    () => allEntries.filter((e) => canViewCase(activeRole, e.status)),
+    [allEntries, activeRole]
+  );
+  const canExport = can(activeRole, "export");
   const [query, setQuery] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [trackFilter, setTrackFilter] = useState<string>("ALL");
@@ -91,24 +99,28 @@ function RegistryContent() {
   };
 
   const handleExport = () => {
-    downloadBlotterCsv(filtered, "BIIS-Malamig-Filtered-Registry.csv");
+    if (!canExport) return;
+    const filename = "BIIS-Malamig-Filtered-Registry.csv";
+    downloadBlotterCsv(filtered, filename);
     recordAudit(
-      "EXPORT_REPORT",
+      "EXPORT_CSV",
       "blotter-registry",
-      `Exported ${filtered.length} filtered blotter records to CSV.`
+      `Exported ${filtered.length} filtered blotter rows to ${filename}. Contact numbers, addresses and ages masked.`
     );
   };
 
-  const statuses: CaseStatus[] = [
-    "Active",
-    "Under Mediation",
-    "Settled",
-    "Endorsed to PNP",
-    "Referred External",
-    "CFA Issued",
-    "Closed",
-    "Voided",
-  ];
+  const statuses: CaseStatus[] = (
+    [
+      "Active",
+      "Under Mediation",
+      "Settled",
+      "Endorsed to PNP",
+      "Referred External",
+      "CFA Issued",
+      "Closed",
+      "Voided",
+    ] as CaseStatus[]
+  ).filter((s) => canViewCase(activeRole, s));
   const tracks: TriageTrack[] = [
     "Bantay Bayan",
     "Lupon",
@@ -138,14 +150,16 @@ function RegistryContent() {
                 Reset
               </button>
             )}
-            <button
-              type="button"
-              onClick={handleExport}
-              className="h-9 px-3.5 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export Filtered CSV
-            </button>
+            {canExport && (
+              <button
+                type="button"
+                onClick={handleExport}
+                className="h-9 px-3.5 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export Filtered CSV (masked)
+              </button>
+            )}
           </div>
         </div>
 
@@ -277,7 +291,7 @@ function RegistryContent() {
                         {entry.complainantName}
                       </div>
                       <div className="text-[11px] text-brand-muted max-w-[155px] truncate">
-                        {entry.complainantAddress}
+                        {maskAddress(entry.complainantAddress)}
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top">
@@ -301,7 +315,9 @@ function RegistryContent() {
                       <div className="text-[11px] text-brand-muted max-w-[155px] truncate">
                         {entry.isUnidentified
                           ? "Unidentified (PNP)"
-                          : entry.respondentAddress || "Address not provided"}
+                          : entry.respondentAddress
+                          ? maskAddress(entry.respondentAddress)
+                          : "Address not provided"}
                       </div>
                     </td>
                     <td className="py-3 px-3 align-top">
@@ -316,6 +332,7 @@ function RegistryContent() {
                       <div className="flex flex-col items-start gap-1">
                         <TrackBadge track={entry.triageTrack} />
                         <StatusBadge status={entry.status} />
+                        <VerificationBadge status={entry.verificationStatus} />
                       </div>
                     </td>
                     <td className="py-3 px-3 text-right align-top whitespace-nowrap">

@@ -10,13 +10,23 @@ import {
   FilePlus2,
   MapPin,
   Printer,
+  RefreshCw,
   ShieldAlert,
 } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
+import { formatClock, useDashboardSnapshot } from "@/components/useDashboardSnapshot";
+import { useAuditOnPrint } from "@/components/useAuditOnPrint";
 import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
 import { computeRepeatRespondents } from "@/lib/fuzzy-match";
 import { downloadBlotterCsv } from "@/lib/export-csv";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
+import { can } from "@/lib/permissions";
+import {
+  assessDataQuality,
+  computeThresholdFlags,
+  computeTimeOfDay,
+  PROVISIONAL_THRESHOLD_PERCENT,
+} from "@/lib/analytics";
 
 function getMonthKey(dateStr: string) {
   return dateStr.slice(0, 7); // YYYY-MM
@@ -29,8 +39,18 @@ function formatMonthLabel(key: string) {
 }
 
 export default function DashboardPage() {
-  const { entries, settings, recordAudit } = useBiis();
+  const { entries: allEntries, settings, activeRole, recordAudit, setThreshold } = useBiis();
+  // Verified records only, recomputed from the store every 60 seconds (or on demand).
+  const snapshot = useDashboardSnapshot();
+  const entries = snapshot.entries;
+  const pendingVerificationCount = snapshot.pending;
+  const fullView = can(activeRole, "overview_full");
+  const canExport = can(activeRole, "export");
+  const canOpenMap = can(activeRole, "heatmap");
+  const canEditThreshold = can(activeRole, "admin");
   const [selectedMonth, setSelectedMonth] = useState<string>("ALL");
+  const [ruleCount, setRuleCount] = useState(String(settings.threshold.count));
+  const [ruleDays, setRuleDays] = useState(String(settings.threshold.days));
 
   const availableMonths = useMemo(() => {
     const set = new Set<string>();
@@ -101,33 +121,72 @@ export default function DashboardPage() {
     return Array.from(map.entries())
       .map(([zone, count]) => ({ zone, count }))
       .sort((a, b) => b.count - a.count)
-      .slice(0, 4);
+      .slice(0, 5);
   }, [scopedEntries]);
+
+  const allCategories = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const e of scopedEntries) {
+      map.set(e.natureOfComplaint, (map.get(e.natureOfComplaint) ?? 0) + 1);
+    }
+    return Array.from(map.entries())
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+  }, [scopedEntries]);
+
+  const timeOfDay = useMemo(() => computeTimeOfDay(scopedEntries), [scopedEntries]);
+  const maxBucket = Math.max(...timeOfDay.map((b) => b.count), 1);
+
+  const quality = useMemo(() => assessDataQuality(entries), [entries]);
+
+  const thresholdFlags = useMemo(
+    () => computeThresholdFlags(entries, settings.threshold),
+    [entries, settings.threshold]
+  );
+  const flaggedZones = useMemo(
+    () => new Set(thresholdFlags.map((f) => f.zone)),
+    [thresholdFlags]
+  );
 
   const maxCategory = categoryBreakdown[0]?.count ?? 1;
   const maxMonth = Math.max(...monthlyTrend.map((m) => m.count), 1);
 
   const handleExportMonthly = () => {
+    if (!canExport) return;
     const label = selectedMonth === "ALL" ? "all-records" : selectedMonth;
-    downloadBlotterCsv(scopedEntries, `BIIS-Malamig-Summary-${label}.csv`);
+    const filename = `BIIS-Malamig-Summary-${label}.csv`;
+    downloadBlotterCsv(scopedEntries, filename);
     recordAudit(
-      "EXPORT_REPORT",
+      "EXPORT_CSV",
       `summary-${label}`,
-      `Exported ${scopedEntries.length} blotter records to CSV (${label}).`
+      `Exported ${scopedEntries.length} verified blotter rows to ${filename}. Contact numbers, addresses and ages masked.`
     );
   };
 
+  const monthLabel = selectedMonth === "ALL" ? "All months" : formatMonthLabel(selectedMonth);
+
+  // The audit entry is written when the browser starts printing (button or Ctrl+P).
+  useAuditOnPrint(
+    `monthly-summary-${selectedMonth}`,
+    `Printed de-identified monthly summary (${monthLabel}).`
+  );
+
   const handlePrintSummary = () => {
-    recordAudit(
-      "PRINT_EXTRACT",
-      `monthly-summary-${selectedMonth}`,
-      `Printed Monthly Blotter Summary (${selectedMonth}).`
-    );
     window.print();
   };
 
+  const handleSaveThreshold = () => {
+    const count = Number.parseInt(ruleCount, 10);
+    const days = Number.parseInt(ruleDays, 10);
+    if (Number.isNaN(count) || Number.isNaN(days)) return;
+    setThreshold(count, days);
+    setRuleCount(String(Math.min(50, Math.max(1, count))));
+    setRuleDays(String(Math.min(365, Math.max(1, days))));
+  };
+
   return (
-    <div className="space-y-6">
+    <>
+    <div className="space-y-6 no-print">
       {/* Brand Hero Banner */}
       <section className="relative isolate overflow-hidden border border-brand-navy bg-brand-navy p-6 sm:p-8 print:border-0 print:bg-white">
         <Image
@@ -162,6 +221,9 @@ export default function DashboardPage() {
               Digital record oversight complementing the physical spiral-bound Barangay Malamig Blotter Form.
               All figures reflect dummy test records for system evaluation.
             </p>
+            <p className="text-xs font-semibold text-white mt-2 max-w-2xl print:text-black">
+              Decision-support only. Based on verified records. Barangay officials decide on actions.
+            </p>
           </div>
 
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0 no-print">
@@ -179,14 +241,16 @@ export default function DashboardPage() {
               ))}
             </select>
 
-            <button
-              type="button"
-              onClick={handleExportMonthly}
-              className="h-9 inline-flex items-center gap-1.5 px-3 bg-transparent hover:bg-white/10 border border-white text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
+            {canExport && (
+              <button
+                type="button"
+                onClick={handleExportMonthly}
+                className="h-9 inline-flex items-center gap-1.5 px-3 bg-transparent hover:bg-white/10 border border-white text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
+              </button>
+            )}
 
             <button
               type="button"
@@ -194,11 +258,40 @@ export default function DashboardPage() {
               className="h-9 inline-flex items-center gap-1.5 px-3 bg-brand-royal hover:bg-brand-navy border border-white/40 text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
-              Print Summary
+              Print monthly summary
             </button>
           </div>
         </div>
       </section>
+
+      {/* Verification notice: only Verified records are counted below */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs leading-5 text-brand-muted mb-4">
+        <span>
+          <span className="font-bold text-brand-navy tabular-nums">
+            Pending verification: {pendingVerificationCount}
+          </span>{" "}
+          · Figures below count Verified records only.
+          {!fullView && " Counts-only view for your role."}
+        </span>
+        <span className="tabular-nums" role="status">
+          Last refreshed:{" "}
+          <span className="font-bold text-brand-navy">{formatClock(snapshot.refreshedAt)}</span>{" "}
+          (auto every 60 s)
+        </span>
+        <button
+          type="button"
+          onClick={snapshot.refresh}
+          className="shrink-0 px-2.5 py-1 inline-flex items-center gap-1.5 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-[11px] leading-4 font-bold uppercase tracking-wider"
+        >
+          <RefreshCw className="w-3 h-3" />
+          Refresh
+        </button>
+        {quality.provisional && (
+          <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+            PROVISIONAL · data quality {quality.percent}%
+          </span>
+        )}
+      </div>
 
       {/* Swiss KPI Matrix (Hairline Divided) */}
       <section className="grid grid-cols-2 lg:grid-cols-6 border-t border-l border-brand-rule bg-white">
@@ -307,7 +400,11 @@ export default function DashboardPage() {
         </div>
 
         {/* Monthly Trend + Top Area Counts */}
-        <div className="lg:col-span-4 swiss-grid-card p-6 flex flex-col justify-between gap-6">
+        <div
+          className={`${
+            fullView ? "lg:col-span-4" : "lg:col-span-7"
+          } swiss-grid-card p-6 flex flex-col justify-between gap-6`}
+        >
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
               <div>
@@ -357,7 +454,7 @@ export default function DashboardPage() {
           <div className="pt-4 border-t border-brand-rule">
             <div className="flex items-center justify-between mb-3">
               <span className="swiss-label">Top Incident Zones (Area Counts Only)</span>
-              {settings.heatmapEnabled && (
+              {settings.heatmapEnabled && canOpenMap && (
                 <Link
                   href="/heatmap"
                   className="inline-flex items-center gap-1 tabular-nums text-[11px] font-bold text-brand-royal hover:underline no-print"
@@ -375,6 +472,11 @@ export default function DashboardPage() {
                   <span className="truncate text-brand-navy">
                     <span className="tabular-nums text-brand-muted mr-2">0{idx + 1}</span>
                     {z.zone}
+                    {flaggedZones.has(z.zone) && (
+                      <span className="ml-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+                        Threshold reached
+                      </span>
+                    )}
                   </span>
                   <span className="tabular-nums font-bold px-2 py-0.5 bg-brand-gray border border-brand-rule text-brand-navy tabular-nums shrink-0">
                     {z.count}
@@ -385,7 +487,8 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* Repeat-Offender Watchlist */}
+        {/* Repeat-Offender Watchlist (names: full view only) */}
+        {fullView && (
         <div className="lg:col-span-3 swiss-grid-card p-6 border-t-4 border-t-[#DC2626] flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
@@ -446,9 +549,172 @@ export default function DashboardPage() {
             Encode Physical Form
           </Link>
         </div>
+        )}
       </section>
 
-      {/* Recent Blotter Entries Table */}
+      {/* Time-of-day pattern, rule-based threshold flags, data quality */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div className="lg:col-span-5 swiss-grid-card p-6 border-t-4 border-t-brand-royal">
+          <div className="pb-3 border-b border-brand-rule">
+            <span className="swiss-label">Pattern</span>
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+              Incidents by Time of Day
+            </h2>
+            <p className="text-[11px] text-brand-muted mt-1 tabular-nums">
+              4-hour buckets · {monthLabel} · N = {scopedEntries.length}
+            </p>
+          </div>
+          <div
+            className="mt-5 grid grid-cols-6 gap-2 items-end h-40"
+            role="img"
+            aria-label={`Incidents by time of day: ${timeOfDay
+              .map((b) => `${b.label} ${b.count}`)
+              .join(", ")}`}
+          >
+            {timeOfDay.map((bucket, i) => {
+              const heightPct =
+                bucket.count === 0 ? 3 : Math.max(8, Math.round((bucket.count / maxBucket) * 70));
+              return (
+                <div key={bucket.label} className="flex flex-col items-center justify-end h-full">
+                  <span className="text-xs font-bold text-brand-navy tabular-nums mb-1">
+                    {bucket.count}
+                  </span>
+                  <div
+                    className="w-full bg-brand-royal"
+                    style={{ height: `${heightPct}%` }}
+                  />
+                  <span className="text-[10px] text-brand-muted tabular-nums mt-1.5">
+                    {String(i * 4).padStart(2, "0")}–{String((i + 1) * 4).padStart(2, "0")}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="lg:col-span-4 swiss-grid-card p-6 border-t-4 border-t-brand-royal flex flex-col gap-4">
+          <div className="pb-3 border-b border-brand-rule">
+            <span className="swiss-label">Rule-based flags</span>
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+              Threshold Flags
+            </h2>
+            <p className="text-[11px] text-brand-muted mt-1 leading-relaxed">
+              Rule: {settings.threshold.count} or more incidents in the same zone within{" "}
+              {settings.threshold.days} days, counted up to today. A flag is a count, not an estimate.
+            </p>
+          </div>
+
+          {thresholdFlags.length === 0 ? (
+            <p className="text-sm text-brand-muted">No zone has reached the threshold.</p>
+          ) : (
+            <ul className="divide-y divide-brand-rule">
+              {thresholdFlags.map((flag) => (
+                <li
+                  key={flag.zone}
+                  className="py-2 flex items-center justify-between gap-2 text-xs"
+                >
+                  <span className="text-brand-navy font-medium">{flag.zone}</span>
+                  <span className="shrink-0 flex items-center gap-2">
+                    <span className="tabular-nums font-bold text-brand-navy">{flag.count}</span>
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+                      Threshold reached
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {canEditThreshold && (
+            <div className="pt-3 border-t border-brand-rule space-y-2">
+              <span className="swiss-label">Captain: set rule</span>
+              <div className="flex flex-wrap items-end gap-2">
+                <div>
+                  <label htmlFor="rule-count" className="block text-[11px] text-brand-muted mb-1">
+                    Incidents (N)
+                  </label>
+                  <input
+                    id="rule-count"
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={ruleCount}
+                    onChange={(e) => setRuleCount(e.target.value)}
+                    className="w-20 h-9 px-2 bg-white border border-brand-rule text-sm tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="rule-days" className="block text-[11px] text-brand-muted mb-1">
+                    Period (days)
+                  </label>
+                  <input
+                    id="rule-days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={ruleDays}
+                    onChange={(e) => setRuleDays(e.target.value)}
+                    className="w-24 h-9 px-2 bg-white border border-brand-rule text-sm tabular-nums"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveThreshold}
+                  className="h-9 px-3 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                >
+                  Save rule
+                </button>
+              </div>
+              <p className="text-[11px] text-brand-muted">Changes are written to the audit trail.</p>
+            </div>
+          )}
+        </div>
+
+        <div
+          className={`lg:col-span-3 swiss-grid-card p-6 border-t-4 ${
+            quality.provisional ? "border-t-[#D97706]" : "border-t-brand-royal"
+          } flex flex-col gap-3`}
+        >
+          <div className="pb-3 border-b border-brand-rule">
+            <span className="swiss-label">Verified records</span>
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+              Data Quality
+            </h2>
+          </div>
+          <p className="tabular-nums text-4xl font-bold text-brand-navy">{quality.percent}%</p>
+          {quality.provisional ? (
+            <span className="self-start px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
+              PROVISIONAL
+            </span>
+          ) : (
+            <span className="self-start px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#ECFDF3] text-[#166534] border border-[#16A34A]">
+              Within limit
+            </span>
+          )}
+          <p className="text-[11px] text-brand-muted leading-relaxed">
+            of verified records have a missing or inconsistent category or location. Above{" "}
+            {PROVISIONAL_THRESHOLD_PERCENT}% the dashboard is marked provisional.
+          </p>
+          {fullView && quality.issues.length > 0 && (
+            <ul className="max-h-40 overflow-y-auto divide-y divide-brand-rule text-[11px]">
+              {quality.issues.map(({ entry, problems }) => (
+                <li key={entry.id} className="py-1.5">
+                  <Link
+                    href={`/blotter/${entry.id}`}
+                    className="tabular-nums font-bold text-brand-royal hover:underline"
+                  >
+                    {entry.entryNo}
+                  </Link>
+                  <span className="block text-brand-muted">{problems.join("; ")}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </section>
+
+      {/* Recent Blotter Entries Table (names: full view only) */}
+      {fullView && (
       <section className="swiss-grid-card overflow-hidden">
         <div className="px-6 py-4 bg-white border-b border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
@@ -461,7 +727,7 @@ export default function DashboardPage() {
             href="/blotter"
             className="inline-flex items-center gap-1 tabular-nums text-xs font-bold uppercase tracking-wider text-brand-royal hover:text-brand-navy no-print"
           >
-            Open Full Registry ({entries.length})
+            Open Full Registry ({allEntries.length})
             <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -550,6 +816,120 @@ export default function DashboardPage() {
           </table>
         </div>
       </section>
+      )}
     </div>
+
+    {/* Print-only: de-identified monthly aggregate report (black on white) */}
+    <div className="hidden print-only text-black space-y-5 text-sm" aria-hidden="true">
+      <header className="border-b-2 border-black pb-2">
+        <p className="text-xs uppercase tracking-widest">
+          {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
+        </p>
+        <h1 className="font-display text-2xl font-bold">Monthly Blotter Summary</h1>
+        <p className="text-xs tabular-nums">
+          Period: {monthLabel} · Generated {new Date().toLocaleDateString("en-PH")} · Verified
+          records only · De-identified aggregate
+        </p>
+      </header>
+
+      {quality.provisional && (
+        <p className="border border-black p-2 text-xs font-bold">
+          PROVISIONAL: {quality.percent}% of verified records have a missing or inconsistent
+          category or location (limit {PROVISIONAL_THRESHOLD_PERCENT}%).
+        </p>
+      )}
+
+      <section>
+        <h2 className="font-display font-bold text-base border-b border-black mb-1">Totals</h2>
+        <table className="w-full text-xs tabular-nums border-collapse">
+          <tbody>
+            {[
+              ["Total verified blotters", stats.total],
+              ["Active / open", stats.active],
+              ["Pending Lupon", stats.luponPending],
+              ["Case status: Endorsed to PNP / PNP track", stats.pnpEndorsed],
+              ["External referrals", stats.externalRef],
+              ["Settled or closed", stats.settled],
+              ["Pending verification (not counted)", pendingVerificationCount],
+            ].map(([label, value]) => (
+              <tr key={String(label)} className="border-b border-black">
+                <td className="py-1">{label}</td>
+                <td className="py-1 text-right font-bold">{value}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 className="font-display font-bold text-base border-b border-black mb-1">
+          Incidents by category
+        </h2>
+        <table className="w-full text-xs tabular-nums border-collapse">
+          <tbody>
+            {allCategories.map((c) => (
+              <tr key={c.name} className="border-b border-black">
+                <td className="py-1">{c.name}</td>
+                <td className="py-1 text-right font-bold">{c.count}</td>
+              </tr>
+            ))}
+            {allCategories.length === 0 && (
+              <tr>
+                <td className="py-1">No verified records in this period.</td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 className="font-display font-bold text-base border-b border-black mb-1">
+          Top zones (area counts only)
+        </h2>
+        <table className="w-full text-xs tabular-nums border-collapse">
+          <tbody>
+            {zoneTop.map((z, idx) => (
+              <tr key={z.zone} className="border-b border-black">
+                <td className="py-1">
+                  {idx + 1}. {z.zone}
+                  {flaggedZones.has(z.zone) ? " (Threshold reached)" : ""}
+                </td>
+                <td className="py-1 text-right font-bold">{z.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2 className="font-display font-bold text-base border-b border-black mb-1">
+          Time-of-day pattern
+        </h2>
+        <table className="w-full text-xs tabular-nums border-collapse">
+          <tbody>
+            {timeOfDay.map((b) => (
+              <tr key={b.label} className="border-b border-black">
+                <td className="py-1">{b.label}</td>
+                <td className="py-1 text-right font-bold">{b.count}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      <section className="text-xs space-y-1">
+        <h2 className="font-display font-bold text-base border-b border-black mb-1">
+          Data-quality note
+        </h2>
+        <p>
+          {quality.percent}% of verified records have a missing or inconsistent category or
+          location. Figures above 10% are marked provisional.
+        </p>
+        <p className="font-bold">
+          Decision-support only. Based on verified records. Barangay officials decide on actions.
+        </p>
+      </section>
+    </div>
+    </>
   );
 }

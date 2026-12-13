@@ -1,4 +1,5 @@
 import type { BlotterEntry } from "./types";
+import { maskAddress, maskAge, maskContact } from "./privacy";
 
 function escapeCsvCell(value: string | number | boolean | null | undefined): string {
   const str = value === null || value === undefined ? "" : String(value);
@@ -8,6 +9,10 @@ function escapeCsvCell(value: string | number | boolean | null | undefined): str
   return str;
 }
 
+/**
+ * Exports blotter rows with sensitive fields masked (contact numbers, addresses, ages).
+ * Callers must be Captain-only and write an audit entry per export.
+ */
 export function downloadBlotterCsv(entries: BlotterEntry[], filename: string) {
   const headers = [
     "Entry_No",
@@ -39,14 +44,14 @@ export function downloadBlotterCsv(entries: BlotterEntry[], filename: string) {
       e.logbookRef,
       e.dateFiled,
       e.complainantName,
-      e.age ?? "",
+      maskAge(e.age),
       e.sex,
       e.civilStatus,
-      e.complainantAddress,
-      e.complainantContact,
+      maskAddress(e.complainantAddress),
+      maskContact(e.complainantContact),
       e.respondentName,
-      e.respondentAddress,
-      e.respondentContact,
+      maskAddress(e.respondentAddress),
+      maskContact(e.respondentContact),
       e.incidentDate,
       e.incidentTime,
       e.placeOfIncident,

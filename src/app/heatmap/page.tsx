@@ -5,8 +5,10 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { Layers, Lock, MapPin, ShieldCheck } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
+import { formatClock, useDashboardSnapshot } from "@/components/useDashboardSnapshot";
 import { BARANGAY_INFO, COMPLAINT_CATEGORIES, MALAMIG_ZONES } from "@/lib/malamig-zones";
 import type { ZoneSummaryRow } from "@/components/MalamigLeafletMap";
+import { can } from "@/lib/permissions";
 
 const MalamigLeafletMap = dynamic(
   () => import("@/components/MalamigLeafletMap"),
@@ -38,7 +40,10 @@ const WINDOW_LABELS: Record<Exclude<TimeWindow, "ALL">, string> = {
 };
 
 export default function HotspotMapPage() {
-  const { entries, settings } = useBiis();
+  // Only Verified records feed the map, refreshed from the store every 60 seconds.
+  const { settings, activeRole } = useBiis();
+  const snapshot = useDashboardSnapshot();
+  const entries = snapshot.entries;
   const [categoryFilter, setCategoryFilter] = useState("ALL");
   const [monthFilter, setMonthFilter] = useState("ALL");
   const [timeWindow, setTimeWindow] = useState<TimeWindow>("ALL");
@@ -62,6 +67,18 @@ export default function HotspotMapPage() {
       return true;
     });
   }, [entries, categoryFilter, monthFilter, timeWindow]);
+
+  // De-identified points handed to the map: coordinates only.
+  const heatPoints = useMemo(
+    () =>
+      filteredEntries.map((e) => ({
+        lat: e.lat,
+        lng: e.lng,
+        withinJurisdiction: e.withinJurisdiction,
+        triageTrack: e.triageTrack,
+      })),
+    [filteredEntries]
+  );
 
   const zoneSummaries: ZoneSummaryRow[] = useMemo(() => {
     const inZones = MALAMIG_ZONES.filter((z) => z.type !== "outside" && z.lat !== null && z.lng !== null);
@@ -106,13 +123,15 @@ export default function HotspotMapPage() {
         <p className="text-sm text-brand-muted leading-relaxed">
           Per Barangay Malamig governance controls, the Incident Hotspot Map can be toggled on or off by the Barangay Captain / System Administrator.
         </p>
-        <Link
-          href="/admin"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-navy text-white text-xs font-bold uppercase tracking-wider"
-        >
-          <ShieldCheck className="w-4 h-4" />
-          Open Admin Controls
-        </Link>
+        {can(activeRole, "admin") && (
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-navy text-white text-xs font-bold uppercase tracking-wider"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            Open Admin Controls
+          </Link>
+        )}
       </div>
     );
   }
@@ -131,7 +150,19 @@ export default function HotspotMapPage() {
             </h1>
           </div>
 
-          <div className="flex flex-nowrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <span className="text-[11px] text-brand-muted tabular-nums" role="status">
+              Last refreshed:{" "}
+              <span className="font-bold text-brand-navy">{formatClock(snapshot.refreshedAt)}</span>{" "}
+              (auto every 60 s)
+            </span>
+            <button
+              type="button"
+              onClick={snapshot.refresh}
+              className="h-9 px-3 text-xs font-bold uppercase tracking-wider border bg-white text-brand-navy border-brand-navy hover:bg-brand-gray inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              Refresh
+            </button>
             <button
               type="button"
               onClick={() => setShowHeat((v) => !v)}
@@ -214,7 +245,7 @@ export default function HotspotMapPage() {
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         <div className="xl:col-span-8 swiss-grid-card p-4 space-y-3">
           <MalamigLeafletMap
-            entries={filteredEntries}
+            entries={heatPoints}
             zoneSummaries={zoneSummaries}
             showHeat={showHeat}
             showMarkers={showMarkers}

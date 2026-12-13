@@ -16,7 +16,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
-import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
+import { StatusBadge, TrackBadge, VerificationBadge } from "@/components/StatusBadge";
 import { findPotentialMatches } from "@/lib/fuzzy-match";
 import {
   ADJACENT_BARANGAYS,
@@ -24,13 +24,29 @@ import {
   COMPLAINT_CATEGORIES,
   MALAMIG_ZONES,
 } from "@/lib/malamig-zones";
-import type { CaseStatus, TriageTrack } from "@/lib/types";
+import type { CaseStatus, TriageTrack, VerificationStatus } from "@/lib/types";
+
+// Fields filled by the simulated extraction (each gets a gold left border until verified).
+const OCR_FIELD_COUNT = 17;
+
+// Philippine mobile format required by the form: 09XX-XXX-XXXX
+const PHONE_PATTERN = /^09\d{2}-\d{3}-\d{4}$/;
+
+function FieldError({ show, message }: { show: boolean; message?: string }) {
+  if (!show || !message) return null;
+  return (
+    <span role="alert" className="block mt-0.5 text-xs font-semibold text-[#DC2626]">
+      {message}
+    </span>
+  );
+}
 
 export default function EncodeBlotterPage() {
   const router = useRouter();
   const { entries, settings, addEntry, nextEntryNumber } = useBiis();
 
-  const today = new Date().toISOString().slice(0, 10);
+  // Local calendar date (YYYY-MM-DD), so a record filed today is never "in the future".
+  const today = new Date().toLocaleDateString("en-CA");
 
   // Mode: 1:1 manual encoding vs OCR-assisted split screen
   const [ocrMode, setOcrMode] = useState(false);
@@ -38,6 +54,14 @@ export default function EncodeBlotterPage() {
   const [ocrZoom, setOcrZoom] = useState(1);
   const [ocrExtractedFlag, setOcrExtractedFlag] = useState(false);
   const [ocrVerified, setOcrVerified] = useState(false);
+
+  // Extracted fields stay highlighted until a person confirms them against the paper form.
+  const ocrPending = ocrMode && ocrExtractedFlag && !ocrVerified;
+  const ocrNeedsReview = ocrPending ? OCR_FIELD_COUNT : 0;
+  const verificationForSave: VerificationStatus = ocrPending
+    ? "Pending Verification"
+    : "Verified";
+  const ocrHighlight = ocrPending ? "true" : undefined;
 
   // Exact 1:1 fields matching Barangay Malamig Physical Blotter Form
   const [dateFiled, setDateFiled] = useState(today);
@@ -58,12 +82,10 @@ export default function EncodeBlotterPage() {
   const [incidentDate, setIncidentDate] = useState(today);
   const [incidentTime, setIncidentTime] = useState("20:00");
   const [placeOfIncident, setPlaceOfIncident] = useState("");
-  const [locationZone, setLocationZone] = useState(MALAMIG_ZONES[0].name);
+  // Controlled lists: category and zone must be picked from the dropdowns (no free text).
+  const [locationZone, setLocationZone] = useState("");
 
-  const [natureOfComplaint, setNatureOfComplaint] = useState<string>(
-    COMPLAINT_CATEGORIES[0]
-  );
-  const [customNature, setCustomNature] = useState("");
+  const [natureOfComplaint, setNatureOfComplaint] = useState<string>("");
   const [statementOfComplaint, setStatementOfComplaint] = useState("");
 
   // Digital-only triage & referral metadata
@@ -74,6 +96,7 @@ export default function EncodeBlotterPage() {
   const [showMatchDrawer, setShowMatchDrawer] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [submitted, setSubmitted] = useState(false);
 
   // Rule #1 Jurisdiction evaluation
   const withinJurisdiction = isUnidentified ? true : respondentIsResident;
@@ -155,10 +178,37 @@ export default function EncodeBlotterPage() {
     setOcrVerified(false);
   };
 
-  const finalNature =
-    natureOfComplaint === "Other"
-      ? customNature.trim() || "Other"
-      : natureOfComplaint;
+  const finalNature = natureOfComplaint;
+
+  // Inline validation (shown after the first review attempt)
+  const errors: Record<string, string> = {};
+  if (!dateFiled) errors.dateFiled = "Filing date is required.";
+  else if (dateFiled > today) errors.dateFiled = "Filing date cannot be in the future.";
+  if (!incidentDate) errors.incidentDate = "Incident date is required.";
+  else if (incidentDate > today) errors.incidentDate = "Incident date cannot be in the future.";
+  else if (dateFiled && incidentDate > dateFiled)
+    errors.incidentDate = "Incident date cannot be after the filing date.";
+  if (!incidentTime) errors.incidentTime = "Incident time is required.";
+  if (!complainantName.trim()) errors.complainantName = "Complainant's full name is required.";
+  if (!complainantAddress.trim()) errors.complainantAddress = "Complainant's address is required.";
+  if (complainantContact.trim() && !PHONE_PATTERN.test(complainantContact.trim()))
+    errors.complainantContact = "Use the format 09XX-XXX-XXXX.";
+  if (!isUnidentified && !respondentName.trim())
+    errors.respondentName =
+      "Respondent's full name is required, or mark the respondent as Unidentified.";
+  if (!isUnidentified && respondentContact.trim() && !PHONE_PATTERN.test(respondentContact.trim()))
+    errors.respondentContact = "Use the format 09XX-XXX-XXXX.";
+  if (!placeOfIncident.trim()) errors.placeOfIncident = "Place of incident is required.";
+  if (!natureOfComplaint) errors.natureOfComplaint = "Select a complaint category from the list.";
+  else if (!(COMPLAINT_CATEGORIES as readonly string[]).includes(natureOfComplaint))
+    errors.natureOfComplaint = "Category must be one of the listed values.";
+  if (withinJurisdiction) {
+    if (!locationZone) errors.locationZone = "Select a location zone from the list.";
+    else if (!MALAMIG_ZONES.some((z) => z.name === locationZone && z.type !== "outside"))
+      errors.locationZone = "Zone must be one of the listed values.";
+  }
+  if (!statementOfComplaint.trim())
+    errors.statementOfComplaint = "Statement of complaint is required.";
 
   const derivedStatus: CaseStatus =
     triageTrack === "PNP Endorsement"
@@ -169,37 +219,15 @@ export default function EncodeBlotterPage() {
 
   const handleOpenReview = (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitted(true);
+    const problemCount = Object.keys(errors).length;
+    if (problemCount > 0) {
+      setValidationError(
+        `Please correct the ${problemCount} field${problemCount === 1 ? "" : "s"} marked in red before review.`
+      );
+      return;
+    }
     setValidationError(null);
-
-    if (!complainantName.trim()) {
-      setValidationError("Complainant's Full Name is required.");
-      return;
-    }
-    if (!complainantAddress.trim()) {
-      setValidationError("Complainant's Address is required.");
-      return;
-    }
-    if (!isUnidentified && !respondentName.trim()) {
-      setValidationError(
-        "Respondent's Full Name is required (or mark Respondent as Unidentified / UNKNOWN)."
-      );
-      return;
-    }
-    if (!placeOfIncident.trim()) {
-      setValidationError("Place of Incident is required.");
-      return;
-    }
-    if (!statementOfComplaint.trim()) {
-      setValidationError("Statement of Complaint is required.");
-      return;
-    }
-    if (ocrMode && ocrExtractedFlag && !ocrVerified) {
-      setValidationError(
-        "Mandatory Verification: Please confirm you have checked the OCR-extracted fields against the physical form scan."
-      );
-      return;
-    }
-
     setShowReviewModal(true);
   };
 
@@ -235,6 +263,7 @@ export default function EncodeBlotterPage() {
           : undefined,
       sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
       scanImageDataUrl: scanPreviewUrl || undefined,
+      verificationStatus: verificationForSave,
     });
     setShowReviewModal(false);
     router.push(`/blotter/${created.id}`);
@@ -257,6 +286,9 @@ export default function EncodeBlotterPage() {
           <p className="text-xs text-brand-muted mt-0.5">
             Transcribe from the completed physical spiral blotter sheet in exact top-to-bottom order.
           </p>
+          <p className="text-xs font-semibold text-brand-navy mt-1">
+            Direct entry (fallback): if the scan is unreadable, encode directly from the paper form.
+          </p>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
@@ -270,7 +302,7 @@ export default function EncodeBlotterPage() {
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            Manual Encode
+            Direct entry (fallback)
           </button>
 
           {settings.ocrEnabled ? (
@@ -329,6 +361,18 @@ export default function EncodeBlotterPage() {
               </div>
             </div>
 
+            <div className="p-3 bg-brand-gray border border-brand-rule text-xs text-brand-navy">
+              <p className="font-bold uppercase tracking-wider text-[11px]">
+                Image quality tips before scanning
+              </p>
+              <ul className="mt-1.5 list-disc pl-4 space-y-0.5 text-brand-muted">
+                <li>Good, even lighting</li>
+                <li>Lay the page flat</li>
+                <li>Keep the full page in frame</li>
+                <li>Avoid glare and shadows</li>
+              </ul>
+            </div>
+
             <div className="flex flex-wrap items-center gap-2">
               <label className="cursor-pointer h-9 px-3 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
@@ -347,7 +391,7 @@ export default function EncodeBlotterPage() {
                 className="h-9 px-3 bg-brand-gray hover:bg-brand-royal text-brand-navy hover:text-white border border-brand-royal text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
               >
                 <ScanLine className="w-3.5 h-3.5" />
-                Preview AI Extraction
+                Preview OCR Extraction (simulated)
               </button>
             </div>
 
@@ -368,10 +412,10 @@ export default function EncodeBlotterPage() {
                     Upload a Photo of the Handwritten Blotter Form
                   </p>
                   <p className="text-xs text-brand-muted leading-relaxed">
-                    Designed for filled or legacy physical forms. Once connected to Gemini Flash Vision API, fields extract into the form on the right for mandatory side-by-side staff verification.
+                    OCR/HTR engine: locally hosted (preferred). Cloud OCR only under written data-processing terms. Extraction is simulated in this prototype.
                   </p>
                   <p className="tabular-nums text-[10px] text-brand-muted pt-2">
-                    Click &quot;Preview AI Extraction&quot; above to test the verification &amp; auto-flag workflow now.
+                    Click &quot;Preview OCR Extraction (simulated)&quot; above to test the verification &amp; auto-flag workflow now.
                   </p>
                 </div>
               )}
@@ -381,6 +425,10 @@ export default function EncodeBlotterPage() {
               <div className="p-3.5 bg-[#FEF6E7] border border-[#D97706] space-y-2">
                 <p className="text-xs font-bold text-[#92400E] uppercase tracking-wider">
                   Draft Extracted — Mandatory Personnel Check
+                </p>
+                <p className="text-xs font-bold text-brand-navy tabular-nums">
+                  Needs review: {ocrNeedsReview} extracted fields
+                  {ocrNeedsReview > 0 ? " (gold left border)" : " (all verified)"}
                 </p>
                 <p className="text-xs text-[#78350F] leading-relaxed">
                   Handwritten fields (names, dates, narrative) may contain OCR errors. Compare every field on the right against the physical sheet before checking below.
@@ -396,6 +444,9 @@ export default function EncodeBlotterPage() {
                     I have verified all extracted fields against the physical handwritten Blotter Form.
                   </span>
                 </label>
+                <p className="text-[11px] text-[#78350F] leading-relaxed">
+                  If left unchecked, the record is saved as Pending Verification and is excluded from dashboards until a Desk Officer or the Captain verifies it.
+                </p>
               </div>
             )}
           </aside>
@@ -403,6 +454,7 @@ export default function EncodeBlotterPage() {
 
         {/* Right / Main Column: 1:1 Physical Blotter Form */}
         <form
+          noValidate
           onSubmit={handleOpenReview}
           className={`${ocrMode ? "lg:col-span-7" : "max-w-5xl"} space-y-5`}
         >
@@ -435,12 +487,14 @@ export default function EncodeBlotterPage() {
                   <div>
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Date <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.dateFiled} />
                     </label>
                     <input
                       type="date"
                       required
                       value={dateFiled}
                       onChange={(e) => setDateFiled(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
@@ -470,12 +524,14 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Complainant&apos;s Full Name <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.complainantName} />
                     </label>
                     <input
                       type="text"
                       required
                       value={complainantName}
                       onChange={(e) => setComplainantName(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="Last Name, First Name or Full Name as written on form"
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
@@ -491,6 +547,7 @@ export default function EncodeBlotterPage() {
                       max={120}
                       value={age}
                       onChange={(e) => setAge(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="e.g., 32"
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
@@ -503,6 +560,7 @@ export default function EncodeBlotterPage() {
                     <select
                       value={sex}
                       onChange={(e) => setSex(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
                       <option value="Female">Female</option>
@@ -518,6 +576,7 @@ export default function EncodeBlotterPage() {
                     <select
                       value={civilStatus}
                       onChange={(e) => setCivilStatus(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
                       <option value="Single">Single</option>
@@ -531,12 +590,14 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-8">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Address <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.complainantAddress} />
                     </label>
                     <input
                       type="text"
                       required
                       value={complainantAddress}
                       onChange={(e) => setComplainantAddress(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="Unit/House No., Street, Brgy. Malamig, Mandaluyong"
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
@@ -545,11 +606,13 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-4">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Contact No.
+                      <FieldError show={submitted} message={errors.complainantContact} />
                     </label>
                     <input
                       type="text"
                       value={complainantContact}
                       onChange={(e) => setComplainantContact(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="09XX-XXX-XXXX"
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
@@ -576,6 +639,7 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Respondent&apos;s Full Name <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.respondentName} />
                     </label>
                     <input
                       type="text"
@@ -583,6 +647,7 @@ export default function EncodeBlotterPage() {
                       disabled={isUnidentified}
                       value={respondentName}
                       onChange={(e) => setRespondentName(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder='Type respondent name (try "Marco De La Cruz" or "Denis Villanueva" to see live auto-flag)'
                       className="w-full h-10 px-3 bg-white disabled:bg-brand-gray disabled:text-[#9B1C48] disabled:tabular-nums disabled:font-bold border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
@@ -626,6 +691,7 @@ export default function EncodeBlotterPage() {
                       disabled={isUnidentified}
                       value={respondentAddress}
                       onChange={(e) => setRespondentAddress(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="Leave blank if unknown"
                       className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
@@ -634,12 +700,14 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-4">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Contact No. (if known)
+                      <FieldError show={submitted} message={errors.respondentContact} />
                     </label>
                     <input
                       type="text"
                       disabled={isUnidentified}
                       value={respondentContact}
                       onChange={(e) => setRespondentContact(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="Optional"
                       className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
@@ -722,12 +790,14 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-4">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Date of Incident <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.incidentDate} />
                     </label>
                     <input
                       type="date"
                       required
                       value={incidentDate}
                       onChange={(e) => setIncidentDate(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
@@ -735,12 +805,14 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Time <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.incidentTime} />
                     </label>
                     <input
                       type="time"
                       required
                       value={incidentTime}
                       onChange={(e) => setIncidentTime(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
@@ -748,13 +820,20 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-5">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Barangay Malamig Area / Zone (For Heatmap)
+                      <FieldError show={submitted} message={errors.locationZone} />
                     </label>
                     <select
                       disabled={!withinJurisdiction}
                       value={withinJurisdiction ? locationZone : "Outside Barangay Malamig"}
                       onChange={(e) => setLocationZone(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
+                      {withinJurisdiction && (
+                        <option value="" disabled>
+                          Select a zone...
+                        </option>
+                      )}
                       {MALAMIG_ZONES.filter((z) =>
                         withinJurisdiction ? z.type !== "outside" : true
                       ).map((z) => (
@@ -768,12 +847,14 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Place of Incident (Exact Text Written on Form) <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.placeOfIncident} />
                     </label>
                     <input
                       type="text"
                       required
                       value={placeOfIncident}
                       onChange={(e) => setPlaceOfIncident(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="e.g., 14th Floor Hallway, Light Residences Tower 1, Boni Ave"
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
@@ -792,12 +873,17 @@ export default function EncodeBlotterPage() {
                   <div className="sm:col-span-6">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       NATURE OF COMPLAINT <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.natureOfComplaint} />
                     </label>
                     <select
                       value={natureOfComplaint}
                       onChange={(e) => setNatureOfComplaint(e.target.value)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
+                      <option value="" disabled>
+                        Select a category...
+                      </option>
                       {COMPLAINT_CATEGORIES.map((cat) => (
                         <option key={cat} value={cat}>
                           {cat}
@@ -814,6 +900,7 @@ export default function EncodeBlotterPage() {
                       disabled={!withinJurisdiction}
                       value={triageTrack}
                       onChange={(e) => setTriageTrack(e.target.value as TriageTrack)}
+                      data-ocr={ocrHighlight}
                       className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm font-medium focus:outline-none"
                     >
                       <option value="Lupon">Lupon (Katarungang Pambarangay)</option>
@@ -823,30 +910,17 @@ export default function EncodeBlotterPage() {
                     </select>
                   </div>
 
-                  {natureOfComplaint === "Other" && (
-                    <div className="sm:col-span-12">
-                      <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                        Specify Nature of Complaint
-                      </label>
-                      <input
-                        type="text"
-                        value={customNature}
-                        onChange={(e) => setCustomNature(e.target.value)}
-                        placeholder="Enter exact complaint nature"
-                        className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
-                      />
-                    </div>
-                  )}
-
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       STATEMENT OF COMPLAINT <span className="text-[#DC2626]">*</span>
+                      <FieldError show={submitted} message={errors.statementOfComplaint} />
                     </label>
                     <textarea
                       required
                       rows={6}
                       value={statementOfComplaint}
                       onChange={(e) => setStatementOfComplaint(e.target.value)}
+                      data-ocr={ocrHighlight}
                       placeholder="Transcribe the complainant's statement accurately as written on the physical Barangay Malamig Blotter Form..."
                       className="w-full p-3 bg-white border border-brand-rule focus:border-brand-royal text-sm leading-relaxed focus:outline-none"
                     />
@@ -1028,6 +1102,15 @@ export default function EncodeBlotterPage() {
                     {withinJurisdiction ? locationZone : `Referred to ${referredTo}`}
                   </span>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <VerificationBadge status={verificationForSave} />
+                <span className="text-brand-muted">
+                  {verificationForSave === "Pending Verification"
+                    ? "Saved as Pending Verification. It will not count in dashboards until verified."
+                    : "Saved as Verified."}
+                </span>
               </div>
 
               <div>
