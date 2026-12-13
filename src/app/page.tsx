@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -127,17 +128,37 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Swiss Header Strip */}
-      <section className="swiss-grid-card p-6 border-t-4 border-t-[#002366]">
+      {/* Brand Hero Banner */}
+      <section className="relative isolate overflow-hidden border border-brand-navy bg-brand-navy p-6 sm:p-8 print:border-0 print:bg-white">
+        <Image
+          src="/brand/building.jpg"
+          alt=""
+          aria-hidden="true"
+          fill
+          sizes="100vw"
+          quality={75}
+          priority
+          className="-z-20 object-cover object-right no-print"
+          style={{ filter: "saturate(.55)" }}
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 no-print"
+          style={{
+            background:
+              "linear-gradient(90deg, rgba(23,36,93,.93) 0%, rgba(23,36,93,.80) 45%, rgba(23,36,93,.66) 100%)",
+          }}
+        />
+
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
-            <p className="font-mono text-[11px] uppercase tracking-[0.16em] text-[#1E73BE] font-bold">
+            <p className="tabular-nums text-[11px] uppercase tracking-[0.16em] text-brand-gold font-bold print:text-black">
               {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#111318] tracking-tight mt-1">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight mt-1 print:text-black">
               Blotter Operations & Monthly Summary
             </h1>
-            <p className="text-sm text-[#525866] mt-1 max-w-2xl">
+            <p className="text-sm text-white/90 mt-1 max-w-2xl print:text-black">
               Digital record oversight complementing the physical spiral-bound Barangay Malamig Blotter Form.
               All figures reflect dummy test records for system evaluation.
             </p>
@@ -148,7 +169,7 @@ export default function DashboardPage() {
               aria-label="Filter summary by month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-9 px-3 bg-white border border-[#D8DCE3] text-xs font-mono font-semibold text-[#111318] focus:outline-none focus:border-[#1E73BE] whitespace-nowrap"
+              className="h-9 px-3 bg-white border border-white text-xs tabular-nums font-semibold text-brand-navy whitespace-nowrap"
             >
               <option value="ALL">ALL MONTHS ({entries.length})</option>
               {availableMonths.map((m) => (
@@ -161,7 +182,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={handleExportMonthly}
-              className="h-9 inline-flex items-center gap-1.5 px-3 bg-white hover:bg-[#F5F6F8] border border-[#002366] text-[#002366] text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
+              className="h-9 inline-flex items-center gap-1.5 px-3 bg-transparent hover:bg-white/10 border border-white text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
@@ -170,7 +191,7 @@ export default function DashboardPage() {
             <button
               type="button"
               onClick={handlePrintSummary}
-              className="h-9 inline-flex items-center gap-1.5 px-3 bg-[#002366] hover:bg-[#1E73BE] text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
+              className="h-9 inline-flex items-center gap-1.5 px-3 bg-brand-royal hover:bg-brand-navy border border-white/40 text-white text-xs font-bold uppercase tracking-wider transition-colors whitespace-nowrap"
             >
               <Printer className="w-3.5 h-3.5" />
               Print Summary
@@ -180,21 +201,21 @@ export default function DashboardPage() {
       </section>
 
       {/* Swiss KPI Matrix (Hairline Divided) */}
-      <section className="grid grid-cols-2 lg:grid-cols-6 border-t border-l border-[#D8DCE3] bg-white">
+      <section className="grid grid-cols-2 lg:grid-cols-6 border-t border-l border-brand-rule bg-white">
         {[
           {
             code: "01",
             label: "Total Blotters",
             value: stats.total,
             sub: selectedMonth === "ALL" ? "Cumulative registry" : formatMonthLabel(selectedMonth),
-            accent: "border-t-[#002366]",
+            accent: "border-t-brand-royal",
           },
           {
             code: "02",
             label: "Active / Open",
             value: stats.active,
             sub: "Awaiting resolution",
-            accent: "border-t-[#1E73BE]",
+            accent: "border-t-brand-navy",
           },
           {
             code: "03",
@@ -215,7 +236,7 @@ export default function DashboardPage() {
             label: "External Referrals",
             value: stats.externalRef,
             sub: "Non-resident respondents",
-            accent: "border-t-[#525866]",
+            accent: "border-t-brand-muted",
           },
           {
             code: "06",
@@ -227,16 +248,16 @@ export default function DashboardPage() {
         ].map((kpi) => (
           <div
             key={kpi.code}
-            className={`p-4 xl:p-5 border-r border-b border-[#D8DCE3] border-t-4 ${kpi.accent} flex flex-col justify-between`}
+            className={`p-4 xl:p-5 border-r border-b border-brand-rule border-t-4 ${kpi.accent} flex flex-col justify-between`}
           >
             <div className="flex items-start justify-between gap-1 min-h-[2rem]">
               <span className="swiss-label leading-tight">{kpi.label}</span>
-              <span className="font-mono text-[10px] text-[#9CA3AF] shrink-0">{kpi.code}</span>
+              <span className="tabular-nums text-[10px] text-brand-muted shrink-0">{kpi.code}</span>
             </div>
-            <p className="font-mono text-4xl font-bold text-[#111318] tabular-nums mt-3">
+            <p className="tabular-nums text-4xl font-bold text-brand-navy tabular-nums mt-3">
               {String(kpi.value).padStart(2, "0")}
             </p>
-            <p className="text-[11px] text-[#525866] mt-2 leading-tight min-h-[2rem]">
+            <p className="text-[11px] text-brand-muted mt-2 leading-tight min-h-[2rem]">
               {kpi.sub}
             </p>
           </div>
@@ -247,14 +268,14 @@ export default function DashboardPage() {
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Nature of Complaint Breakdown */}
         <div className="lg:col-span-5 swiss-grid-card p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-[#D8DCE3]">
+          <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
             <div>
               <span className="swiss-label">Distribution</span>
-              <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+              <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
                 Incidents by Nature of Complaint
               </h2>
             </div>
-            <span className="font-mono text-xs text-[#525866] tabular-nums">
+            <span className="tabular-nums text-xs text-brand-muted tabular-nums">
               N = {stats.total}
             </span>
           </div>
@@ -265,14 +286,14 @@ export default function DashboardPage() {
               return (
                 <div key={item.name}>
                   <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium text-[#111318]">{item.name}</span>
-                    <span className="font-mono font-bold text-[#002366] tabular-nums">
+                    <span className="font-medium text-brand-navy">{item.name}</span>
+                    <span className="tabular-nums font-bold text-brand-navy tabular-nums">
                       {item.count}
                     </span>
                   </div>
-                  <div className="h-2.5 bg-[#EEF1F5] w-full overflow-hidden">
+                  <div className="h-2.5 bg-brand-gray w-full overflow-hidden">
                     <div
-                      className="h-full bg-[#1E73BE]"
+                      className="h-full bg-brand-royal"
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -280,7 +301,7 @@ export default function DashboardPage() {
               );
             })}
             {categoryBreakdown.length === 0 && (
-              <p className="text-sm text-[#525866]">No entries in selected period.</p>
+              <p className="text-sm text-brand-muted">No entries in selected period.</p>
             )}
           </div>
         </div>
@@ -288,14 +309,14 @@ export default function DashboardPage() {
         {/* Monthly Trend + Top Area Counts */}
         <div className="lg:col-span-4 swiss-grid-card p-6 flex flex-col justify-between gap-6">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-[#D8DCE3]">
+            <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
               <div>
                 <span className="swiss-label">Timeline</span>
-                <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
                   Monthly Blotter Volume
                 </h2>
               </div>
-              <span className="font-mono text-[11px] text-[#525866]">2026</span>
+              <span className="tabular-nums text-[11px] text-brand-muted">2026</span>
             </div>
 
             <div className="mt-6 grid grid-cols-4 gap-3 items-end h-32 pt-2">
@@ -312,18 +333,18 @@ export default function DashboardPage() {
                     className="flex flex-col items-center justify-end h-full group"
                     title={`Filter to ${m.label}`}
                   >
-                    <span className="font-mono text-xs font-bold text-[#111318] tabular-nums mb-1.5">
+                    <span className="tabular-nums text-xs font-bold text-brand-navy tabular-nums mb-1.5">
                       {m.count}
                     </span>
                     <div
                       className={`w-full transition-colors ${
                         isSelected
                           ? "bg-[#C24470]"
-                          : "bg-[#002366] group-hover:bg-[#1E73BE]"
+                          : "bg-brand-navy group-hover:bg-brand-royal"
                       }`}
                       style={{ height: `${heightPct}%` }}
                     />
-                    <span className="font-mono text-[10px] uppercase text-[#525866] mt-2">
+                    <span className="tabular-nums text-[10px] uppercase text-brand-muted mt-2">
                       {m.label.split(" ")[0]}
                     </span>
                   </button>
@@ -333,29 +354,29 @@ export default function DashboardPage() {
           </div>
 
           {/* Top Barangay Malamig Areas */}
-          <div className="pt-4 border-t border-[#D8DCE3]">
+          <div className="pt-4 border-t border-brand-rule">
             <div className="flex items-center justify-between mb-3">
               <span className="swiss-label">Top Incident Zones (Area Counts Only)</span>
               {settings.heatmapEnabled && (
                 <Link
                   href="/heatmap"
-                  className="inline-flex items-center gap-1 font-mono text-[11px] font-bold text-[#1E73BE] hover:underline no-print"
+                  className="inline-flex items-center gap-1 tabular-nums text-[11px] font-bold text-brand-royal hover:underline no-print"
                 >
                   Map <MapPin className="w-3 h-3" />
                 </Link>
               )}
             </div>
-            <div className="divide-y divide-[#E5E7EB]">
+            <div className="divide-y divide-brand-rule">
               {zoneTop.map((z, idx) => (
                 <div
                   key={z.zone}
                   className="py-2 flex items-center justify-between text-xs gap-2"
                 >
-                  <span className="truncate text-[#111318]">
-                    <span className="font-mono text-[#525866] mr-2">0{idx + 1}</span>
+                  <span className="truncate text-brand-navy">
+                    <span className="tabular-nums text-brand-muted mr-2">0{idx + 1}</span>
                     {z.zone}
                   </span>
-                  <span className="font-mono font-bold px-2 py-0.5 bg-[#F5F6F8] border border-[#D8DCE3] text-[#002366] tabular-nums shrink-0">
+                  <span className="tabular-nums font-bold px-2 py-0.5 bg-brand-gray border border-brand-rule text-brand-navy tabular-nums shrink-0">
                     {z.count}
                   </span>
                 </div>
@@ -367,35 +388,35 @@ export default function DashboardPage() {
         {/* Repeat-Offender Watchlist */}
         <div className="lg:col-span-3 swiss-grid-card p-6 border-t-4 border-t-[#DC2626] flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-[#D8DCE3]">
+            <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
               <div>
                 <span className="swiss-label text-[#DC2626]">Auto-Flag Engine</span>
-                <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
                   Repeat Respondents
                 </h2>
               </div>
               <ShieldAlert className="w-4 h-4 text-[#DC2626]" />
             </div>
 
-            <p className="text-[11px] text-[#525866] mt-3 leading-relaxed">
+            <p className="text-[11px] text-brand-muted mt-3 leading-relaxed">
               Fuzzy name clusters flagged for desk officer review (never auto-merged).
             </p>
 
-            <div className="mt-4 divide-y divide-[#D8DCE3]">
+            <div className="mt-4 divide-y divide-brand-rule">
               {repeatRespondents.map((cluster) => (
                 <div key={cluster.canonicalName} className="py-3">
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <p className="text-sm font-bold text-[#111318]">
+                      <p className="text-sm font-bold text-brand-navy">
                         {cluster.canonicalName}
                       </p>
                       {cluster.variants.length > 1 && (
-                        <p className="font-mono text-[10px] text-[#525866] mt-0.5">
+                        <p className="tabular-nums text-[10px] text-brand-muted mt-0.5">
                           Variants: {cluster.variants.join(" / ")}
                         </p>
                       )}
                     </div>
-                    <span className="font-mono text-xs font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626] tabular-nums shrink-0">
+                    <span className="tabular-nums text-xs font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626] tabular-nums shrink-0">
                       {cluster.entries.length}x
                     </span>
                   </div>
@@ -407,7 +428,7 @@ export default function DashboardPage() {
                     </span>
                     <Link
                       href={`/blotter?q=${encodeURIComponent(cluster.canonicalName)}`}
-                      className="font-mono text-[11px] font-bold text-[#1E73BE] hover:underline no-print"
+                      className="tabular-nums text-[11px] font-bold text-brand-royal hover:underline no-print"
                     >
                       Inspect →
                     </Link>
@@ -419,7 +440,7 @@ export default function DashboardPage() {
 
           <Link
             href="/blotter/new"
-            className="mt-4 w-full py-2.5 px-3 bg-[#F5F6F8] hover:bg-[#002366] hover:text-white border border-[#002366] text-[#002366] text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors no-print"
+            className="mt-4 w-full py-2.5 px-3 bg-brand-gray hover:bg-brand-navy hover:text-white border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors no-print"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
             Encode Physical Form
@@ -429,16 +450,16 @@ export default function DashboardPage() {
 
       {/* Recent Blotter Entries Table */}
       <section className="swiss-grid-card overflow-hidden">
-        <div className="px-6 py-4 bg-white border-b border-[#D8DCE3] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="px-6 py-4 bg-white border-b border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="swiss-label">Latest Encoded Records</span>
-            <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
               Recent Blotter Activity
             </h2>
           </div>
           <Link
             href="/blotter"
-            className="inline-flex items-center gap-1 font-mono text-xs font-bold uppercase tracking-wider text-[#1E73BE] hover:text-[#002366] no-print"
+            className="inline-flex items-center gap-1 tabular-nums text-xs font-bold uppercase tracking-wider text-brand-royal hover:text-brand-navy no-print"
           >
             Open Full Registry ({entries.length})
             <ArrowUpRight className="w-3.5 h-3.5" />
@@ -448,7 +469,7 @@ export default function DashboardPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#1E73BE] text-white text-[11px] font-mono uppercase tracking-wider">
+              <tr className="bg-brand-royal text-white text-[11px] tabular-nums uppercase tracking-wider">
                 <th className="py-3 px-4 font-bold">Entry No.</th>
                 <th className="py-3 px-4 font-bold">Date Filed</th>
                 <th className="py-3 px-4 font-bold">Complainant</th>
@@ -459,7 +480,7 @@ export default function DashboardPage() {
                 <th className="py-3 px-4 font-bold text-right no-print">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E7EB] text-sm">
+            <tbody className="divide-y divide-brand-rule text-sm">
               {scopedEntries.slice(0, 8).map((entry, idx) => {
                 const isRepeat = repeatRespondents.some((r) =>
                   r.entries.some((re) => re.id === entry.id)
@@ -468,19 +489,19 @@ export default function DashboardPage() {
                   <tr
                     key={entry.id}
                     className={`${
-                      idx % 2 === 1 ? "bg-[#F7F8FA]" : "bg-white"
-                    } hover:bg-[#EBF4FC]/60 transition-colors`}
+                      idx % 2 === 1 ? "bg-brand-gray/50" : "bg-white"
+                    } hover:bg-brand-gray transition-colors`}
                   >
-                    <td className="py-3 px-4 font-mono text-xs font-bold text-[#002366] whitespace-nowrap">
+                    <td className="py-3 px-4 tabular-nums text-xs font-bold text-brand-navy whitespace-nowrap">
                       {entry.entryNo}
-                      <span className="block text-[10px] font-normal text-[#525866]">
+                      <span className="block text-[10px] font-normal text-brand-muted">
                         {entry.logbookRef}
                       </span>
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-[#525866] whitespace-nowrap tabular-nums">
+                    <td className="py-3 px-4 tabular-nums text-xs text-brand-muted whitespace-nowrap tabular-nums">
                       {entry.dateFiled}
                     </td>
-                    <td className="py-3 px-4 font-medium text-[#111318]">
+                    <td className="py-3 px-4 font-medium text-brand-navy">
                       {entry.complainantName}
                     </td>
                     <td className="py-3 px-4">
@@ -488,8 +509,8 @@ export default function DashboardPage() {
                         <span
                           className={
                             entry.isUnidentified
-                              ? "font-mono text-xs font-bold text-[#9B1C48]"
-                              : "font-medium text-[#111318]"
+                              ? "tabular-nums text-xs font-bold text-[#9B1C48]"
+                              : "font-medium text-brand-navy"
                           }
                         >
                           {entry.respondentName}
@@ -497,7 +518,7 @@ export default function DashboardPage() {
                         {isRepeat && (
                           <span
                             title="Repeat Respondent Flag"
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#DC2626]"
+                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] tabular-nums font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#DC2626]"
                           >
                             <AlertTriangle className="w-2.5 h-2.5" />
                             REPEAT
@@ -505,7 +526,7 @@ export default function DashboardPage() {
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#111318]">
+                    <td className="py-3 px-4 text-xs text-brand-navy">
                       {entry.natureOfComplaint}
                     </td>
                     <td className="py-3 px-4 whitespace-nowrap">
@@ -517,7 +538,7 @@ export default function DashboardPage() {
                     <td className="py-3 px-4 text-right whitespace-nowrap no-print">
                       <Link
                         href={`/blotter/${entry.id}`}
-                        className="font-mono text-xs font-bold text-[#1E73BE] hover:text-[#002366] underline-offset-4 hover:underline"
+                        className="tabular-nums text-xs font-bold text-brand-royal hover:text-brand-navy underline-offset-4 hover:underline"
                       >
                         OPEN →
                       </Link>

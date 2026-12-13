@@ -243,18 +243,18 @@ export default function EncodeBlotterPage() {
   return (
     <div className="space-y-6">
       {/* Top Mode Banner */}
-      <section className="swiss-grid-card p-5 border-t-4 border-t-[#002366] flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="swiss-grid-card p-5 border-t-4 border-t-brand-royal flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-mono text-xs font-bold px-2 py-0.5 bg-[#002366] text-white">
+            <span className="tabular-nums text-xs font-bold px-2 py-0.5 bg-brand-navy text-white">
               {nextEntryNumber}
             </span>
             <span className="swiss-label">1:1 Physical Form Mirror</span>
           </div>
-          <h1 className="font-display text-xl font-bold text-[#111318] mt-1">
+          <h1 className="font-display text-xl font-bold text-brand-navy mt-1">
             Encode Barangay Malamig Physical Blotter Form
           </h1>
-          <p className="text-xs text-[#525866] mt-0.5">
+          <p className="text-xs text-brand-muted mt-0.5">
             Transcribe from the completed physical spiral blotter sheet in exact top-to-bottom order.
           </p>
         </div>
@@ -265,8 +265,8 @@ export default function EncodeBlotterPage() {
             onClick={() => setOcrMode(false)}
             className={`h-9 px-3.5 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors ${
               !ocrMode
-                ? "bg-[#002366] text-white border-[#002366]"
-                : "bg-white text-[#525866] border-[#D8DCE3] hover:text-[#111318]"
+                ? "bg-brand-navy text-white border-brand-navy"
+                : "bg-white text-brand-muted border-brand-rule hover:text-brand-navy"
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
@@ -279,15 +279,15 @@ export default function EncodeBlotterPage() {
               onClick={() => setOcrMode(true)}
               className={`h-9 px-3.5 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors ${
                 ocrMode
-                  ? "bg-[#1E73BE] text-white border-[#1E73BE]"
-                  : "bg-white text-[#1E73BE] border-[#1E73BE] hover:bg-[#EBF4FC]"
+                  ? "bg-brand-royal text-white border-brand-royal"
+                  : "bg-white text-brand-royal border-brand-royal hover:bg-brand-gray"
               }`}
             >
               <ScanLine className="w-3.5 h-3.5" />
               Scan Form (OCR Assist)
             </button>
           ) : (
-            <span className="h-9 px-3 text-[11px] font-mono uppercase bg-[#F5F6F8] text-[#525866] border border-[#D8DCE3] inline-flex items-center">
+            <span className="h-9 px-3 text-[11px] tabular-nums uppercase bg-brand-gray text-brand-muted border border-brand-rule inline-flex items-center">
               OCR Disabled by Admin
             </span>
           )}
@@ -298,11 +298,11 @@ export default function EncodeBlotterPage() {
       <div className={`grid gap-6 ${ocrMode ? "grid-cols-1 lg:grid-cols-12" : "grid-cols-1"}`}>
         {/* Left Column: OCR Physical Form Scan Viewer */}
         {ocrMode && (
-          <aside className="lg:col-span-5 swiss-grid-card p-5 flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start border-t-4 border-t-[#1E73BE]">
-            <div className="flex items-center justify-between pb-3 border-b border-[#D8DCE3]">
+          <aside className="lg:col-span-5 swiss-grid-card p-5 flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start border-t-4 border-t-brand-royal">
+            <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
               <div>
-                <span className="swiss-label text-[#1E73BE]">Human-in-the-Loop OCR</span>
-                <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+                <span className="swiss-label text-brand-royal">Human-in-the-Loop OCR</span>
+                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
                   Physical Blotter Scan Viewer
                 </h2>
               </div>
@@ -310,18 +310,18 @@ export default function EncodeBlotterPage() {
                 <button
                   type="button"
                   onClick={() => setOcrZoom((z) => Math.max(0.75, z - 0.25))}
-                  className="p-1.5 border border-[#D8DCE3] hover:bg-[#F5F6F8]"
+                  className="p-1.5 border border-brand-rule hover:bg-brand-gray"
                   aria-label="Zoom out"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
-                <span className="font-mono text-[11px] px-1.5 tabular-nums">
+                <span className="tabular-nums text-[11px] px-1.5 tabular-nums">
                   {Math.round(ocrZoom * 100)}%
                 </span>
                 <button
                   type="button"
                   onClick={() => setOcrZoom((z) => Math.min(2.25, z + 0.25))}
-                  className="p-1.5 border border-[#D8DCE3] hover:bg-[#F5F6F8]"
+                  className="p-1.5 border border-brand-rule hover:bg-brand-gray"
                   aria-label="Zoom in"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
@@ -330,7 +330,7 @@ export default function EncodeBlotterPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer h-9 px-3 bg-[#002366] hover:bg-[#1E73BE] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
+              <label className="cursor-pointer h-9 px-3 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
                 Upload Photo of Form
                 <input
@@ -344,7 +344,7 @@ export default function EncodeBlotterPage() {
               <button
                 type="button"
                 onClick={handleSimulateOcrExtraction}
-                className="h-9 px-3 bg-[#EBF4FC] hover:bg-[#1E73BE] text-[#002366] hover:text-white border border-[#1E73BE] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
+                className="h-9 px-3 bg-brand-gray hover:bg-brand-royal text-brand-navy hover:text-white border border-brand-royal text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
               >
                 <ScanLine className="w-3.5 h-3.5" />
                 Preview AI Extraction
@@ -352,7 +352,7 @@ export default function EncodeBlotterPage() {
             </div>
 
             {/* Image Preview Box */}
-            <div className="border border-[#D8DCE3] bg-[#F5F6F8] h-[420px] overflow-auto flex items-center justify-center p-3">
+            <div className="border border-brand-rule bg-brand-gray h-[420px] overflow-auto flex items-center justify-center p-3">
               {scanPreviewUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -363,14 +363,14 @@ export default function EncodeBlotterPage() {
                 />
               ) : (
                 <div className="text-center max-w-xs space-y-2 p-4">
-                  <ScanLine className="w-8 h-8 text-[#1E73BE] mx-auto" />
-                  <p className="text-sm font-bold text-[#111318]">
+                  <ScanLine className="w-8 h-8 text-brand-royal mx-auto" />
+                  <p className="text-sm font-bold text-brand-navy">
                     Upload a Photo of the Handwritten Blotter Form
                   </p>
-                  <p className="text-xs text-[#525866] leading-relaxed">
+                  <p className="text-xs text-brand-muted leading-relaxed">
                     Designed for filled or legacy physical forms. Once connected to Gemini Flash Vision API, fields extract into the form on the right for mandatory side-by-side staff verification.
                   </p>
-                  <p className="font-mono text-[10px] text-[#525866] pt-2">
+                  <p className="tabular-nums text-[10px] text-brand-muted pt-2">
                     Click &quot;Preview AI Extraction&quot; above to test the verification &amp; auto-flag workflow now.
                   </p>
                 </div>
@@ -390,9 +390,9 @@ export default function EncodeBlotterPage() {
                     type="checkbox"
                     checked={ocrVerified}
                     onChange={(e) => setOcrVerified(e.target.checked)}
-                    className="mt-0.5 accent-[#002366]"
+                    className="mt-0.5 accent-brand-navy"
                   />
-                  <span className="text-xs font-semibold text-[#111318]">
+                  <span className="text-xs font-semibold text-brand-navy">
                     I have verified all extracted fields against the physical handwritten Blotter Form.
                   </span>
                 </label>
@@ -408,16 +408,16 @@ export default function EncodeBlotterPage() {
         >
           {/* Physical Form Header Strip Mirror */}
           <div className="swiss-grid-card overflow-hidden">
-            <div className="bg-[#111318] text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="bg-brand-navy text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#6EC1E4]">
+                <p className="tabular-nums text-[10px] uppercase tracking-[0.2em] text-brand-gold">
                   {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
                 </p>
                 <h2 className="font-display text-lg font-extrabold tracking-wide uppercase">
                   BLOTTER FORM (DIGITAL MIRROR)
                 </h2>
               </div>
-              <div className="flex items-center gap-3 font-mono text-xs">
+              <div className="flex items-center gap-3 tabular-nums text-xs">
                 <span className="px-2.5 py-1 bg-white/10 border border-white/25">
                   ID: {nextEntryNumber}
                 </span>
@@ -427,13 +427,13 @@ export default function EncodeBlotterPage() {
             <div className="p-6 space-y-8">
               {/* SECTION 01: Date & Physical Logbook Reference */}
               <div>
-                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
-                  <span className="swiss-label text-[#002366]">01 · Filing Date & Logbook Cross-Reference</span>
-                  <span className="font-mono text-[10px] text-[#525866]">Required</span>
+                <div className="flex items-center justify-between pb-2 border-b border-brand-rule mb-4">
+                  <span className="swiss-label text-brand-navy">01 · Filing Date & Logbook Cross-Reference</span>
+                  <span className="tabular-nums text-[10px] text-brand-muted">Required</span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Date <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -441,11 +441,11 @@ export default function EncodeBlotterPage() {
                       required
                       value={dateFiled}
                       onChange={(e) => setDateFiled(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Physical Logbook Reference (Book / Page No.)
                     </label>
                     <input
@@ -453,7 +453,7 @@ export default function EncodeBlotterPage() {
                       value={logbookRef}
                       onChange={(e) => setLogbookRef(e.target.value)}
                       placeholder="e.g., Book 2, p. 16"
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
                 </div>
@@ -461,14 +461,14 @@ export default function EncodeBlotterPage() {
 
               {/* SECTION 02: Complainant Details */}
               <div>
-                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
-                  <span className="swiss-label text-[#002366]">02 · Complainant Details</span>
-                  <span className="font-mono text-[10px] text-[#525866]">Mirrors top block of paper form</span>
+                <div className="flex items-center justify-between pb-2 border-b border-brand-rule mb-4">
+                  <span className="swiss-label text-brand-navy">02 · Complainant Details</span>
+                  <span className="tabular-nums text-[10px] text-brand-muted">Mirrors top block of paper form</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-12">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Complainant&apos;s Full Name <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -477,12 +477,12 @@ export default function EncodeBlotterPage() {
                       value={complainantName}
                       onChange={(e) => setComplainantName(e.target.value)}
                       placeholder="Last Name, First Name or Full Name as written on form"
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Age
                     </label>
                     <input
@@ -492,18 +492,18 @@ export default function EncodeBlotterPage() {
                       value={age}
                       onChange={(e) => setAge(e.target.value)}
                       placeholder="e.g., 32"
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
 
                   <div className="sm:col-span-4">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Sex
                     </label>
                     <select
                       value={sex}
                       onChange={(e) => setSex(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
                       <option value="Female">Female</option>
                       <option value="Male">Male</option>
@@ -512,13 +512,13 @@ export default function EncodeBlotterPage() {
                   </div>
 
                   <div className="sm:col-span-5">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Civil Status
                     </label>
                     <select
                       value={civilStatus}
                       onChange={(e) => setCivilStatus(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
                       <option value="Single">Single</option>
                       <option value="Married">Married</option>
@@ -529,7 +529,7 @@ export default function EncodeBlotterPage() {
                   </div>
 
                   <div className="sm:col-span-8">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Address <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -538,12 +538,12 @@ export default function EncodeBlotterPage() {
                       value={complainantAddress}
                       onChange={(e) => setComplainantAddress(e.target.value)}
                       placeholder="Unit/House No., Street, Brgy. Malamig, Mandaluyong"
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
                   </div>
 
                   <div className="sm:col-span-4">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Contact No.
                     </label>
                     <input
@@ -551,7 +551,7 @@ export default function EncodeBlotterPage() {
                       value={complainantContact}
                       onChange={(e) => setComplainantContact(e.target.value)}
                       placeholder="09XX-XXX-XXXX"
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
                 </div>
@@ -559,8 +559,8 @@ export default function EncodeBlotterPage() {
 
               {/* SECTION 03: Respondent Details + Auto-Flag + Rule #1 Jurisdiction Gate */}
               <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#D8DCE3] mb-4">
-                  <span className="swiss-label text-[#002366]">03 · Respondent Details & Jurisdiction Check</span>
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-brand-rule mb-4">
+                  <span className="swiss-label text-brand-navy">03 · Respondent Details & Jurisdiction Check</span>
                   <label className="inline-flex items-center gap-2 cursor-pointer text-xs font-bold text-[#9B1C48]">
                     <input
                       type="checkbox"
@@ -574,7 +574,7 @@ export default function EncodeBlotterPage() {
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-12">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Respondent&apos;s Full Name <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -584,7 +584,7 @@ export default function EncodeBlotterPage() {
                       value={respondentName}
                       onChange={(e) => setRespondentName(e.target.value)}
                       placeholder='Type respondent name (try "Marco De La Cruz" or "Denis Villanueva" to see live auto-flag)'
-                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] disabled:text-[#9B1C48] disabled:font-mono disabled:font-bold border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white disabled:bg-brand-gray disabled:text-[#9B1C48] disabled:tabular-nums disabled:font-bold border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
                   </div>
 
@@ -618,7 +618,7 @@ export default function EncodeBlotterPage() {
                   )}
 
                   <div className="sm:col-span-8">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Address (if known)
                     </label>
                     <input
@@ -627,12 +627,12 @@ export default function EncodeBlotterPage() {
                       value={respondentAddress}
                       onChange={(e) => setRespondentAddress(e.target.value)}
                       placeholder="Leave blank if unknown"
-                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
                   </div>
 
                   <div className="sm:col-span-4">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Contact No. (if known)
                     </label>
                     <input
@@ -641,19 +641,19 @@ export default function EncodeBlotterPage() {
                       value={respondentContact}
                       onChange={(e) => setRespondentContact(e.target.value)}
                       placeholder="Optional"
-                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
 
                   {/* RULE #1: Respondent Residency Venue Check */}
                   {!isUnidentified && (
-                    <div className="sm:col-span-12 p-4 bg-[#F5F6F8] border border-[#D8DCE3]">
+                    <div className="sm:col-span-12 p-4 bg-brand-gray border border-brand-rule">
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div>
-                          <p className="text-xs font-bold uppercase tracking-wider text-[#002366]">
+                          <p className="text-xs font-bold uppercase tracking-wider text-brand-navy">
                             Blottering Venue Rule · Is the Respondent a Barangay Malamig Resident?
                           </p>
-                          <p className="text-[11px] text-[#525866] mt-0.5">
+                          <p className="text-[11px] text-brand-muted mt-0.5">
                             Under Katarungang Pambarangay rules, non-resident respondents must be referred to their home barangay.
                           </p>
                         </div>
@@ -663,8 +663,8 @@ export default function EncodeBlotterPage() {
                             onClick={() => handleResidencyChange(true)}
                             className={`h-8 px-3 text-xs font-bold uppercase tracking-wider border ${
                               respondentIsResident
-                                ? "bg-[#002366] text-white border-[#002366]"
-                                : "bg-white text-[#525866] border-[#D8DCE3]"
+                                ? "bg-brand-navy text-white border-brand-navy"
+                                : "bg-white text-brand-muted border-brand-rule"
                             }`}
                           >
                             Yes — Resident
@@ -675,7 +675,7 @@ export default function EncodeBlotterPage() {
                             className={`h-8 px-3 text-xs font-bold uppercase tracking-wider border ${
                               !respondentIsResident
                                 ? "bg-[#C24470] text-white border-[#C24470]"
-                                : "bg-white text-[#525866] border-[#D8DCE3]"
+                                : "bg-white text-brand-muted border-brand-rule"
                             }`}
                           >
                             No — Non-Resident
@@ -684,7 +684,7 @@ export default function EncodeBlotterPage() {
                       </div>
 
                       {!respondentIsResident && (
-                        <div className="mt-3 pt-3 border-t border-[#D8DCE3] flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FCECF2] p-3 border border-[#C24470]">
+                        <div className="mt-3 pt-3 border-t border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#FCECF2] p-3 border border-[#C24470]">
                           <div className="flex items-start gap-2">
                             <AlertTriangle className="w-4 h-4 text-[#9B1C48] shrink-0 mt-0.5" />
                             <p className="text-xs text-[#9B1C48] font-medium">
@@ -696,7 +696,7 @@ export default function EncodeBlotterPage() {
                             aria-label="Referred Barangay"
                             value={referredTo}
                             onChange={(e) => setReferredTo(e.target.value)}
-                            className="h-9 px-2.5 bg-white border border-[#C24470] text-xs font-bold text-[#111318] shrink-0"
+                            className="h-9 px-2.5 bg-white border border-[#C24470] text-xs font-bold text-brand-navy shrink-0"
                           >
                             {ADJACENT_BARANGAYS.map((b) => (
                               <option key={b} value={b}>
@@ -713,14 +713,14 @@ export default function EncodeBlotterPage() {
 
               {/* SECTION 04: Incident Details */}
               <div>
-                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
-                  <span className="swiss-label text-[#002366]">04 · Incident Date, Time & Location</span>
-                  <span className="font-mono text-[10px] text-[#525866]">Zone maps directly to Heatmap</span>
+                <div className="flex items-center justify-between pb-2 border-b border-brand-rule mb-4">
+                  <span className="swiss-label text-brand-navy">04 · Incident Date, Time & Location</span>
+                  <span className="tabular-nums text-[10px] text-brand-muted">Zone maps directly to Heatmap</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-4">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Date of Incident <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -728,12 +728,12 @@ export default function EncodeBlotterPage() {
                       required
                       value={incidentDate}
                       onChange={(e) => setIncidentDate(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Time <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -741,19 +741,19 @@ export default function EncodeBlotterPage() {
                       required
                       value={incidentTime}
                       onChange={(e) => setIncidentTime(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-mono focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
                   </div>
 
                   <div className="sm:col-span-5">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Barangay Malamig Area / Zone (For Heatmap)
                     </label>
                     <select
                       disabled={!withinJurisdiction}
                       value={withinJurisdiction ? locationZone : "Outside Barangay Malamig"}
                       onChange={(e) => setLocationZone(e.target.value)}
-                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
                       {MALAMIG_ZONES.filter((z) =>
                         withinJurisdiction ? z.type !== "outside" : true
@@ -766,7 +766,7 @@ export default function EncodeBlotterPage() {
                   </div>
 
                   <div className="sm:col-span-12">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Place of Incident (Exact Text Written on Form) <span className="text-[#DC2626]">*</span>
                     </label>
                     <input
@@ -775,7 +775,7 @@ export default function EncodeBlotterPage() {
                       value={placeOfIncident}
                       onChange={(e) => setPlaceOfIncident(e.target.value)}
                       placeholder="e.g., 14th Floor Hallway, Light Residences Tower 1, Boni Ave"
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
                   </div>
                 </div>
@@ -783,20 +783,20 @@ export default function EncodeBlotterPage() {
 
               {/* SECTION 05: Nature & Statement of Complaint */}
               <div>
-                <div className="flex items-center justify-between pb-2 border-b border-[#D8DCE3] mb-4">
-                  <span className="swiss-label text-[#002366]">05 · Nature & Statement of Complaint</span>
-                  <span className="font-mono text-[10px] text-[#525866]">No audio/voice recording</span>
+                <div className="flex items-center justify-between pb-2 border-b border-brand-rule mb-4">
+                  <span className="swiss-label text-brand-navy">05 · Nature & Statement of Complaint</span>
+                  <span className="tabular-nums text-[10px] text-brand-muted">No audio/voice recording</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       NATURE OF COMPLAINT <span className="text-[#DC2626]">*</span>
                     </label>
                     <select
                       value={natureOfComplaint}
                       onChange={(e) => setNatureOfComplaint(e.target.value)}
-                      className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                      className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     >
                       {COMPLAINT_CATEGORIES.map((cat) => (
                         <option key={cat} value={cat}>
@@ -807,14 +807,14 @@ export default function EncodeBlotterPage() {
                   </div>
 
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Case Triage Track
                     </label>
                     <select
                       disabled={!withinJurisdiction}
                       value={triageTrack}
                       onChange={(e) => setTriageTrack(e.target.value as TriageTrack)}
-                      className="w-full h-10 px-3 bg-white disabled:bg-[#F5F6F8] border border-[#D8DCE3] focus:border-[#1E73BE] text-sm font-medium focus:outline-none"
+                      className="w-full h-10 px-3 bg-white disabled:bg-brand-gray border border-brand-rule focus:border-brand-royal text-sm font-medium focus:outline-none"
                     >
                       <option value="Lupon">Lupon (Katarungang Pambarangay)</option>
                       <option value="Bantay Bayan">Bantay Bayan (Immediate / Minor)</option>
@@ -825,7 +825,7 @@ export default function EncodeBlotterPage() {
 
                   {natureOfComplaint === "Other" && (
                     <div className="sm:col-span-12">
-                      <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                      <label className="block text-xs font-bold text-brand-navy mb-1.5">
                         Specify Nature of Complaint
                       </label>
                       <input
@@ -833,13 +833,13 @@ export default function EncodeBlotterPage() {
                         value={customNature}
                         onChange={(e) => setCustomNature(e.target.value)}
                         placeholder="Enter exact complaint nature"
-                        className="w-full h-10 px-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm focus:outline-none"
+                        className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                       />
                     </div>
                   )}
 
                   <div className="sm:col-span-12">
-                    <label className="block text-xs font-bold text-[#111318] mb-1.5">
+                    <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       STATEMENT OF COMPLAINT <span className="text-[#DC2626]">*</span>
                     </label>
                     <textarea
@@ -848,7 +848,7 @@ export default function EncodeBlotterPage() {
                       value={statementOfComplaint}
                       onChange={(e) => setStatementOfComplaint(e.target.value)}
                       placeholder="Transcribe the complainant's statement accurately as written on the physical Barangay Malamig Blotter Form..."
-                      className="w-full p-3 bg-white border border-[#D8DCE3] focus:border-[#1E73BE] text-sm leading-relaxed focus:outline-none"
+                      className="w-full p-3 bg-white border border-brand-rule focus:border-brand-royal text-sm leading-relaxed focus:outline-none"
                     />
                   </div>
                 </div>
@@ -861,21 +861,21 @@ export default function EncodeBlotterPage() {
               )}
 
               {/* Form Footer Actions */}
-              <div className="pt-4 border-t border-[#D8DCE3] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <p className="text-xs text-[#525866]">
+              <div className="pt-4 border-t border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <p className="text-xs text-brand-muted">
                   Clicking review opens a pre-save check before assigning{" "}
-                  <span className="font-mono font-bold text-[#002366]">{nextEntryNumber}</span>.
+                  <span className="tabular-nums font-bold text-brand-navy">{nextEntryNumber}</span>.
                 </p>
                 <div className="flex items-center gap-2">
                   <Link
                     href="/blotter"
-                    className="h-10 px-4 bg-white hover:bg-[#F5F6F8] border border-[#D8DCE3] text-xs font-bold uppercase tracking-wider text-[#525866] inline-flex items-center"
+                    className="h-10 px-4 bg-white hover:bg-brand-gray border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted inline-flex items-center"
                   >
                     Cancel
                   </Link>
                   <button
                     type="submit"
-                    className="h-10 px-5 bg-[#1E73BE] hover:bg-[#002366] text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
+                    className="h-10 px-5 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     Review & Save Entry
@@ -895,9 +895,9 @@ export default function EncodeBlotterPage() {
             onClick={() => setShowMatchDrawer(false)}
           />
           <div className="relative w-full max-w-xl bg-white h-full border-l-4 border-l-[#DC2626] flex flex-col z-10">
-            <div className="px-6 py-4 bg-[#002366] text-white flex items-center justify-between">
+            <div className="px-6 py-4 bg-brand-navy text-white flex items-center justify-between">
               <div>
-                <p className="font-mono text-[10px] uppercase tracking-widest text-[#6EC1E4]">
+                <p className="tabular-nums text-[10px] uppercase tracking-widest text-brand-gold">
                   Potential Match Verification Drawer
                 </p>
                 <h3 className="font-display text-base font-bold">
@@ -914,30 +914,30 @@ export default function EncodeBlotterPage() {
             </div>
 
             <div className="p-5 overflow-y-auto flex-1 space-y-3">
-              <p className="text-xs text-[#525866] bg-[#F5F6F8] p-3 border border-[#D8DCE3]">
+              <p className="text-xs text-brand-muted bg-brand-gray p-3 border border-brand-rule">
                 These records share strong trigram similarity with the typed respondent name. Desk officers verify identity manually; BIIS never merges or deletes prior entries.
               </p>
 
               {potentialMatches.map(({ entry, score, matchedField }) => (
                 <div
                   key={entry.id}
-                  className="p-4 border border-[#D8DCE3] bg-white space-y-2"
+                  className="p-4 border border-brand-rule bg-white space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono text-xs font-bold text-[#002366]">
+                    <span className="tabular-nums text-xs font-bold text-brand-navy">
                       {entry.entryNo} · {entry.logbookRef}
                     </span>
-                    <span className="font-mono text-[10px] font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626]">
+                    <span className="tabular-nums text-[10px] font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626]">
                       {Math.round(score * 100)}% MATCH ({matchedField.toUpperCase()})
                     </span>
                   </div>
-                  <div className="text-sm font-bold text-[#111318]">
+                  <div className="text-sm font-bold text-brand-navy">
                     Respondent: {entry.respondentName}
                   </div>
-                  <div className="text-xs text-[#525866]">
+                  <div className="text-xs text-brand-muted">
                     {entry.dateFiled} · {entry.natureOfComplaint} · {entry.locationZone}
                   </div>
-                  <p className="text-xs text-[#111318] line-clamp-2 bg-[#F5F6F8] p-2 border border-[#E5E7EB]">
+                  <p className="text-xs text-brand-navy line-clamp-2 bg-brand-gray p-2 border border-brand-rule">
                     {entry.statementOfComplaint}
                   </p>
                   <div className="flex items-center justify-between pt-1">
@@ -948,7 +948,7 @@ export default function EncodeBlotterPage() {
                     <Link
                       href={`/blotter/${entry.id}`}
                       target="_blank"
-                      className="font-mono text-xs font-bold text-[#1E73BE] hover:underline"
+                      className="tabular-nums text-xs font-bold text-brand-royal hover:underline"
                     >
                       Open Record ↗
                     </Link>
@@ -967,28 +967,28 @@ export default function EncodeBlotterPage() {
             className="absolute inset-0 bg-black/55"
             onClick={() => setShowReviewModal(false)}
           />
-          <div className="relative bg-white w-full max-w-2xl border-t-4 border-t-[#002366] border border-[#D8DCE3] z-10 max-h-[90vh] flex flex-col">
-            <div className="px-6 py-4 border-b border-[#D8DCE3] flex items-center justify-between">
+          <div className="relative bg-white w-full max-w-2xl border-t-4 border-t-brand-royal border border-brand-rule z-10 max-h-[90vh] flex flex-col">
+            <div className="px-6 py-4 border-b border-brand-rule flex items-center justify-between">
               <div>
-                <span className="swiss-label text-[#1E73BE]">Pre-Save Verification</span>
-                <h3 className="font-display text-lg font-bold text-[#111318]">
+                <span className="swiss-label text-brand-royal">Pre-Save Verification</span>
+                <h3 className="font-display text-lg font-bold text-brand-navy">
                   Confirm Blotter Entry ({nextEntryNumber})
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setShowReviewModal(false)}
-                className="p-1 text-[#525866] hover:text-[#111318]"
+                className="p-1 text-brand-muted hover:text-brand-navy"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
             <div className="p-6 overflow-y-auto space-y-4 text-sm">
-              <div className="grid grid-cols-2 gap-3 text-xs bg-[#F5F6F8] p-4 border border-[#D8DCE3]">
+              <div className="grid grid-cols-2 gap-3 text-xs bg-brand-gray p-4 border border-brand-rule">
                 <div>
                   <span className="swiss-label block">Date Filed / Ref</span>
-                  <span className="font-mono font-bold text-[#111318]">
+                  <span className="tabular-nums font-bold text-brand-navy">
                     {dateFiled} · {logbookRef}
                   </span>
                 </div>
@@ -1001,15 +1001,15 @@ export default function EncodeBlotterPage() {
                 </div>
                 <div>
                   <span className="swiss-label block">Complainant</span>
-                  <span className="font-bold text-[#111318]">{complainantName}</span>
-                  <span className="block text-[#525866]">{complainantAddress}</span>
+                  <span className="font-bold text-brand-navy">{complainantName}</span>
+                  <span className="block text-brand-muted">{complainantAddress}</span>
                 </div>
                 <div>
                   <span className="swiss-label block">Respondent</span>
-                  <span className="font-bold text-[#111318]">
+                  <span className="font-bold text-brand-navy">
                     {isUnidentified ? "UNKNOWN (Unidentified)" : respondentName}
                   </span>
-                  <span className="block text-[#525866]">
+                  <span className="block text-brand-muted">
                     {isUnidentified
                       ? "Endorsed to PNP Mandaluyong"
                       : respondentAddress || "Address not provided"}
@@ -1017,14 +1017,14 @@ export default function EncodeBlotterPage() {
                 </div>
                 <div>
                   <span className="swiss-label block">Incident Date / Time</span>
-                  <span className="font-mono text-[#111318]">
+                  <span className="tabular-nums text-brand-navy">
                     {incidentDate} @ {incidentTime}
                   </span>
                 </div>
                 <div>
                   <span className="swiss-label block">Nature & Zone</span>
-                  <span className="font-semibold text-[#111318]">{finalNature}</span>
-                  <span className="block text-[#525866]">
+                  <span className="font-semibold text-brand-navy">{finalNature}</span>
+                  <span className="block text-brand-muted">
                     {withinJurisdiction ? locationZone : `Referred to ${referredTo}`}
                   </span>
                 </div>
@@ -1032,24 +1032,24 @@ export default function EncodeBlotterPage() {
 
               <div>
                 <span className="swiss-label block mb-1">Statement of Complaint</span>
-                <p className="text-xs leading-relaxed text-[#111318] p-3 border border-[#D8DCE3] bg-white whitespace-pre-wrap">
+                <p className="text-xs leading-relaxed text-brand-navy p-3 border border-brand-rule bg-white whitespace-pre-wrap">
                   {statementOfComplaint}
                 </p>
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-[#D8DCE3] bg-[#F5F6F8] flex items-center justify-end gap-2">
+            <div className="px-6 py-4 border-t border-brand-rule bg-brand-gray flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setShowReviewModal(false)}
-                className="h-9 px-4 bg-white border border-[#D8DCE3] text-xs font-bold uppercase tracking-wider text-[#525866]"
+                className="h-9 px-4 bg-white border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted"
               >
                 Back to Edit
               </button>
               <button
                 type="button"
                 onClick={handleConfirmSave}
-                className="h-9 px-5 bg-[#002366] hover:bg-[#1E73BE] text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                className="h-9 px-5 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider transition-colors"
               >
                 Save Official Record
               </button>

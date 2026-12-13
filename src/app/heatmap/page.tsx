@@ -13,7 +13,7 @@ const MalamigLeafletMap = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-full h-[500px] bg-[#EEF1F5] border border-[#D8DCE3] flex items-center justify-center font-mono text-xs text-[#525866]">
+      <div className="w-full h-[500px] bg-brand-gray border border-brand-rule flex items-center justify-center tabular-nums text-xs text-brand-muted">
         Loading Barangay Malamig Map Tiles...
       </div>
     ),
@@ -97,18 +97,18 @@ export default function HotspotMapPage() {
   // Respect Barangay Captain Feature Toggle
   if (!settings.heatmapEnabled) {
     return (
-      <div className="swiss-grid-card p-10 max-w-2xl mx-auto text-center space-y-4 border-t-4 border-t-[#002366]">
-        <Lock className="w-8 h-8 text-[#002366] mx-auto" />
+      <div className="swiss-grid-card p-10 max-w-2xl mx-auto text-center space-y-4 border-t-4 border-t-brand-royal">
+        <Lock className="w-8 h-8 text-brand-navy mx-auto" />
         <span className="swiss-label block">Pending Barangay Captain Approval</span>
-        <h1 className="font-display text-xl font-bold text-[#111318]">
+        <h1 className="font-display text-xl font-bold text-brand-navy">
           Blotter Hotspot Map is Currently Disabled
         </h1>
-        <p className="text-sm text-[#525866] leading-relaxed">
+        <p className="text-sm text-brand-muted leading-relaxed">
           Per Barangay Malamig governance controls, the Incident Hotspot Map can be toggled on or off by the Barangay Captain / System Administrator.
         </p>
         <Link
           href="/admin"
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#002366] text-white text-xs font-bold uppercase tracking-wider"
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-navy text-white text-xs font-bold uppercase tracking-wider"
         >
           <ShieldCheck className="w-4 h-4" />
           Open Admin Controls
@@ -120,13 +120,13 @@ export default function HotspotMapPage() {
   return (
     <div className="space-y-6">
       {/* Header & Filter Strip */}
-      <section className="swiss-grid-card p-5 border-t-4 border-t-[#002366] space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-[#D8DCE3]">
+      <section className="swiss-grid-card p-5 border-t-4 border-t-brand-royal space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-brand-rule">
           <div>
-            <span className="swiss-label text-[#1E73BE]">
+            <span className="swiss-label text-brand-royal">
               Anonymized Area Counts · Zero Personal Names Displayed
             </span>
-            <h1 className="font-display text-xl font-bold text-[#111318] mt-0.5">
+            <h1 className="font-display text-xl font-bold text-brand-navy mt-0.5">
               {BARANGAY_INFO.name} Blotter Hotspot Map ({filteredEntries.length} in-jurisdiction blotters)
             </h1>
           </div>
@@ -137,8 +137,8 @@ export default function HotspotMapPage() {
               onClick={() => setShowHeat((v) => !v)}
               className={`h-9 px-3 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 whitespace-nowrap ${
                 showHeat
-                  ? "bg-[#002366] text-white border-[#002366]"
-                  : "bg-white text-[#525866] border-[#D8DCE3]"
+                  ? "bg-brand-navy text-white border-brand-navy"
+                  : "bg-white text-brand-muted border-brand-rule"
               }`}
             >
               <Layers className="w-3.5 h-3.5" />
@@ -149,8 +149,8 @@ export default function HotspotMapPage() {
               onClick={() => setShowMarkers((v) => !v)}
               className={`h-9 px-3 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 whitespace-nowrap ${
                 showMarkers
-                  ? "bg-[#1E73BE] text-white border-[#1E73BE]"
-                  : "bg-white text-[#525866] border-[#D8DCE3]"
+                  ? "bg-brand-royal text-white border-brand-royal"
+                  : "bg-white text-brand-muted border-brand-rule"
               }`}
             >
               <MapPin className="w-3.5 h-3.5" />
@@ -166,7 +166,7 @@ export default function HotspotMapPage() {
             <select
               value={categoryFilter}
               onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full h-9 px-2.5 bg-white border border-[#D8DCE3] text-xs font-medium"
+              className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
             >
               <option value="ALL">All Incident Categories</option>
               {COMPLAINT_CATEGORIES.map((c) => (
@@ -182,7 +182,7 @@ export default function HotspotMapPage() {
             <select
               value={monthFilter}
               onChange={(e) => setMonthFilter(e.target.value)}
-              className="w-full h-9 px-2.5 bg-white border border-[#D8DCE3] text-xs font-mono font-medium"
+              className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs tabular-nums font-medium"
             >
               <option value="ALL">All Months</option>
               {months.map((m) => (
@@ -198,7 +198,7 @@ export default function HotspotMapPage() {
             <select
               value={timeWindow}
               onChange={(e) => setTimeWindow(e.target.value as TimeWindow)}
-              className="w-full h-9 px-2.5 bg-white border border-[#D8DCE3] text-xs font-medium"
+              className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
             >
               <option value="ALL">All Hours (24h)</option>
               <option value="MORNING">Morning (06:00 – 11:59)</option>
@@ -219,17 +219,17 @@ export default function HotspotMapPage() {
             showHeat={showHeat}
             showMarkers={showMarkers}
           />
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#525866] pt-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] tabular-nums text-brand-muted pt-1">
             <span>
               Center: {BARANGAY_INFO.hallCoords.lat.toFixed(4)}° N,{" "}
               {BARANGAY_INFO.hallCoords.lng.toFixed(4)}° E (Brgy. Malamig Hall)
             </span>
             <div className="flex items-center gap-3">
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 bg-[#6EC1E4] inline-block" /> Low
+                <span className="w-2.5 h-2.5 bg-brand-gold inline-block" /> Low
               </span>
               <span className="inline-flex items-center gap-1">
-                <span className="w-2.5 h-2.5 bg-[#1E73BE] inline-block" /> Moderate
+                <span className="w-2.5 h-2.5 bg-brand-royal inline-block" /> Moderate
               </span>
               <span className="inline-flex items-center gap-1">
                 <span className="w-2.5 h-2.5 bg-[#D97706] inline-block" /> Elevated
@@ -244,49 +244,49 @@ export default function HotspotMapPage() {
         {/* Right Side: Area Density Breakdown */}
         <div className="xl:col-span-4 swiss-grid-card p-5 flex flex-col justify-between">
           <div>
-            <div className="pb-3 border-b border-[#D8DCE3]">
-              <span className="swiss-label text-[#002366]">Area Count Summary</span>
-              <h2 className="font-display text-base font-bold text-[#111318] mt-0.5">
+            <div className="pb-3 border-b border-brand-rule">
+              <span className="swiss-label text-brand-navy">Area Count Summary</span>
+              <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
                 Blotter Volume by Zone
               </h2>
-              <p className="text-[11px] text-[#525866] mt-1">
+              <p className="text-[11px] text-brand-muted mt-1">
                 Descriptive incident counts only to support manual Bantay Bayan visibility planning.
               </p>
             </div>
 
-            <div className="mt-4 divide-y divide-[#E5E7EB]">
+            <div className="mt-4 divide-y divide-brand-rule">
               {zoneSummaries.map((z, idx) => (
                 <div key={z.zoneName} className="py-3 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-bold text-[#111318] leading-snug">
-                      <span className="font-mono text-[#525866] mr-1.5">
+                    <span className="text-xs font-bold text-brand-navy leading-snug">
+                      <span className="tabular-nums text-brand-muted mr-1.5">
                         0{idx + 1}
                       </span>
                       {z.zoneName}
                     </span>
                     <span
-                      className={`font-mono text-xs font-bold px-2 py-0.5 border tabular-nums shrink-0 ${
+                      className={`tabular-nums text-xs font-bold px-2 py-0.5 border tabular-nums shrink-0 ${
                         z.count >= 8
                           ? "bg-[#FCECF2] text-[#9B1C48] border-[#C24470]"
                           : z.count > 0
-                          ? "bg-[#EBF4FC] text-[#002366] border-[#1E73BE]"
-                          : "bg-[#F5F6F8] text-[#525866] border-[#D8DCE3]"
+                          ? "bg-brand-gray text-brand-navy border-brand-royal"
+                          : "bg-brand-gray text-brand-muted border-brand-rule"
                       }`}
                     >
                       {z.count}
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-[11px] text-[#525866] pl-5">
+                  <div className="flex items-center justify-between text-[11px] text-brand-muted pl-5">
                     <span>Top: {z.topNature}</span>
-                    <span className="font-mono text-[10px]">{z.peakWindow}</span>
+                    <span className="tabular-nums text-[10px]">{z.peakWindow}</span>
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="mt-4 p-3 bg-[#F5F6F8] border border-[#D8DCE3] text-[11px] text-[#525866] leading-relaxed">
-            <strong className="text-[#002366]">Privacy Notice:</strong> Individual names, house/unit numbers, and statements are strictly excluded from this map view.
+          <div className="mt-4 p-3 bg-brand-gray border border-brand-rule text-[11px] text-brand-muted leading-relaxed">
+            <strong className="text-brand-navy">Privacy Notice:</strong> Individual names, house/unit numbers, and statements are strictly excluded from this map view.
           </div>
         </div>
       </section>

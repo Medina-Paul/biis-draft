@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Quicksand } from "next/font/google";
+import { Inter, Montserrat } from "next/font/google";
 import "./globals.css";
 import { loadSeedBlotterEntries } from "@/lib/seed-loader";
 import { BiisProvider } from "@/components/BiisProvider";
@@ -11,17 +11,10 @@ const inter = Inter({
   display: "swap",
 });
 
-const quicksand = Quicksand({
+const montserrat = Montserrat({
   subsets: ["latin"],
-  weight: ["600", "700"],
-  variable: "--font-quicksand",
-  display: "swap",
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  variable: "--font-jetbrains-mono",
+  weight: ["700"],
+  variable: "--font-montserrat",
   display: "swap",
 });
 
@@ -39,10 +32,7 @@ export default function RootLayout({
   const seedEntries = loadSeedBlotterEntries();
 
   return (
-    <html
-      lang="en"
-      className={`${inter.variable} ${quicksand.variable} ${jetbrainsMono.variable}`}
-    >
+    <html lang="en" className={`${inter.variable} ${montserrat.variable}`}>
       <body className="font-sans antialiased">
         <BiisProvider initialEntries={seedEntries}>
           <AppShell>{children}</AppShell>

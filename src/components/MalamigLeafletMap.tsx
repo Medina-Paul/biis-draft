@@ -56,7 +56,7 @@ export default function MalamigLeafletMap({
       [BARANGAY_INFO.hallCoords.lat, BARANGAY_INFO.hallCoords.lng],
       {
         radius: 7,
-        fillColor: "#002366",
+        fillColor: "#17245D",
         color: "#FFFFFF",
         weight: 2,
         fillOpacity: 1,
@@ -64,7 +64,7 @@ export default function MalamigLeafletMap({
     ).addTo(map);
 
     hallMarker.bindTooltip(
-      `<div style="font-family: monospace; font-size: 11px; font-weight: 700; color: #002366;">BARANGAY MALAMIG HALL<br/><span style="font-weight: 400; color: #525866;">555 Cresta Circle, Makiling St.</span></div>`,
+      `<div style="font-family: Inter, sans-serif; font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 700; color: #17245D;">BARANGAY MALAMIG HALL<br/><span style="font-weight: 400; color: #5B668F;">555 Cresta Circle, Makiling St.</span></div>`,
       { direction: "top", offset: [0, -8] }
     );
 
@@ -102,8 +102,8 @@ export default function MalamigLeafletMap({
           maxZoom: 17,
           minOpacity: 0.35,
           gradient: {
-            0.2: "#6EC1E4",
-            0.45: "#1E73BE",
+            0.2: "#F5C242",
+            0.45: "#2637B8",
             0.7: "#D97706",
             1.0: "#C24470",
           },
@@ -123,29 +123,29 @@ export default function MalamigLeafletMap({
 
         const circle = L.circleMarker([z.lat, z.lng], {
           radius,
-          fillColor: isHigh ? "#C24470" : "#1E73BE",
-          color: "#002366",
+          fillColor: isHigh ? "#C24470" : "#2637B8",
+          color: "#17245D",
           weight: 2,
           fillOpacity: 0.75,
         });
 
         circle.bindPopup(
           `<div style="min-width: 210px; font-family: Inter, sans-serif;">
-            <div style="font-family: monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #1E73BE; font-weight: 700;">Area Incident Count (Anonymized)</div>
-            <div style="font-size: 13px; font-weight: 700; color: #111318; margin-top: 2px;">${z.zoneName}</div>
-            <div style="font-size: 11px; color: #525866; margin-top: 2px;">${zoneDef?.description ?? ""}</div>
-            <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #D8DCE3; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px;">
-              <div><span style="color: #525866; display: block; font-size: 10px;">TOTAL BLOTTERS</span><strong style="font-family: monospace; font-size: 15px; color: #002366;">${z.count}</strong></div>
-              <div><span style="color: #525866; display: block; font-size: 10px;">PEAK PERIOD</span><strong style="font-size: 11px; color: #111318;">${z.peakWindow}</strong></div>
+            <div style="font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: #2637B8; font-weight: 700;">Area Incident Count (Anonymized)</div>
+            <div style="font-size: 13px; font-weight: 700; color: #17245D; margin-top: 2px;">${z.zoneName}</div>
+            <div style="font-size: 11px; color: #5B668F; margin-top: 2px;">${zoneDef?.description ?? ""}</div>
+            <div style="margin-top: 8px; padding-top: 6px; border-top: 1px solid #D5D9EA; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; font-size: 11px;">
+              <div><span style="color: #5B668F; display: block; font-size: 10px;">TOTAL BLOTTERS</span><strong style="font-variant-numeric: tabular-nums; font-size: 15px; color: #17245D;">${z.count}</strong></div>
+              <div><span style="color: #5B668F; display: block; font-size: 10px;">PEAK PERIOD</span><strong style="font-size: 11px; color: #17245D;">${z.peakWindow}</strong></div>
             </div>
-            <div style="margin-top: 6px; font-size: 11px;"><span style="color: #525866;">Top Nature: </span><strong>${z.topNature}</strong></div>
+            <div style="margin-top: 6px; font-size: 11px;"><span style="color: #5B668F;">Top Nature: </span><strong>${z.topNature}</strong></div>
           </div>`
         );
 
         // Numeric badge centered over the zone
         const label = L.divIcon({
           className: "biis-zone-count-label",
-          html: `<div style="width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-family: monospace; font-size: 11px; font-weight: 700; color: #FFFFFF; pointer-events: none;">${z.count}</div>`,
+          html: `<div style="width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-family: Inter, sans-serif; font-variant-numeric: tabular-nums; font-size: 11px; font-weight: 700; color: #FFFFFF; pointer-events: none;">${z.count}</div>`,
           iconSize: [24, 24],
           iconAnchor: [12, 12],
         });
@@ -159,7 +159,7 @@ export default function MalamigLeafletMap({
   return (
     <div
       ref={containerRef}
-      className="w-full h-[500px] border border-[#D8DCE3]"
+      className="w-full h-[500px] border border-brand-rule"
       aria-label="Barangay Malamig Incident Hotspot Map"
     />
   );
