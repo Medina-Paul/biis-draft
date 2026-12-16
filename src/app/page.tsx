@@ -4,7 +4,6 @@ import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
-  AlertTriangle,
   ArrowUpRight,
   Download,
   FilePlus2,
@@ -16,7 +15,14 @@ import {
 import { useBiis } from "@/components/BiisProvider";
 import { formatClock, useDashboardSnapshot } from "@/components/useDashboardSnapshot";
 import { useAuditOnPrint } from "@/components/useAuditOnPrint";
-import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
+import {
+  BlotterStatusCell,
+  BlotterStatusPill,
+  BlotterViewLink,
+  formatReadableDate,
+  getNonRedundantTrackMeta,
+  getPrimaryStatusMeta,
+} from "@/components/BlotterTablePrimitives";
 import { computeRepeatRespondents } from "@/lib/fuzzy-match";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
 import { can } from "@/lib/permissions";
@@ -713,8 +719,8 @@ export default function DashboardPage() {
 
       {/* Recent Blotter Entries Table (names: full view only) */}
       {fullView && (
-      <section className="swiss-grid-card overflow-hidden">
-        <div className="px-6 py-4 bg-white border-b border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <section className="swiss-grid-card w-full overflow-hidden">
+        <div className="px-5 py-4 bg-white border-b border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="swiss-label">Latest Encoded Records</span>
             <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
@@ -723,28 +729,28 @@ export default function DashboardPage() {
           </div>
           <Link
             href="/blotter"
-            className="inline-flex items-center gap-1 tabular-nums text-xs font-bold uppercase tracking-wider text-brand-royal hover:text-brand-navy no-print"
+            className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-royal hover:text-brand-navy transition-colors no-print"
           >
             Open Full Registry ({allEntries.length})
             <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
+        {/* Desktop Table */}
+        <div className="hidden xl:block">
+          <table className="w-full table-fixed text-left border-collapse">
             <thead>
-              <tr className="bg-brand-royal text-white text-[11px] tabular-nums uppercase tracking-wider">
-                <th className="py-3 px-4 font-bold">Entry No.</th>
-                <th className="py-3 px-4 font-bold">Date Filed</th>
-                <th className="py-3 px-4 font-bold">Complainant</th>
-                <th className="py-3 px-4 font-bold">Respondent</th>
-                <th className="py-3 px-4 font-bold">Nature</th>
-                <th className="py-3 px-4 font-bold">Triage</th>
-                <th className="py-3 px-4 font-bold">Status</th>
-                <th className="py-3 px-4 font-bold text-right no-print">Action</th>
+              <tr className="bg-brand-navy text-white text-[11px] uppercase tracking-wider">
+                <th className="py-3.5 px-3.5 font-bold w-[132px]">Entry No.</th>
+                <th className="py-3.5 px-3.5 font-bold w-[120px]">Date Filed</th>
+                <th className="py-3.5 px-3.5 font-bold">Complainant</th>
+                <th className="py-3.5 px-3.5 font-bold w-[21%]">Respondent</th>
+                <th className="py-3.5 px-3.5 font-bold">Nature</th>
+                <th className="py-3.5 px-3.5 font-bold w-[164px]">Status</th>
+                <th className="py-3.5 px-3.5 font-bold text-right w-[78px] no-print">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-brand-rule text-sm">
+            <tbody className="divide-y divide-brand-rule/80 text-sm">
               {scopedEntries.slice(0, 8).map((entry, idx) => {
                 const isRepeat = repeatRespondents.some((r) =>
                   r.entries.some((re) => re.id === entry.id)
@@ -752,66 +758,200 @@ export default function DashboardPage() {
                 return (
                   <tr
                     key={entry.id}
-                    className={`${
-                      idx % 2 === 1 ? "bg-brand-gray/50" : "bg-white"
-                    } hover:bg-brand-gray transition-colors`}
+                    className={`h-[64px] ${
+                      idx % 2 === 1 ? "bg-brand-gray/35" : "bg-white"
+                    } hover:bg-brand-royal/[0.06] transition-colors`}
                   >
-                    <td className="py-3 px-4 tabular-nums text-xs font-bold text-brand-navy whitespace-nowrap">
-                      {entry.entryNo}
-                      <span className="block text-[10px] font-normal text-brand-muted">
-                        {entry.logbookRef}
+                    <td className="py-2 px-3.5 align-middle whitespace-nowrap">
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-xs font-bold text-brand-navy">
+                          {entry.entryNo}
+                        </span>
+                        <span className="text-[11px] text-brand-muted leading-tight">
+                          {entry.logbookRef}
+                        </span>
+                      </div>
+                    </td>
+
+                    <td className="py-2 px-3.5 align-middle whitespace-nowrap">
+                      <span
+                        className="text-xs text-slate-700"
+                        title={`Filed ${formatReadableDate(entry.dateFiled)}`}
+                      >
+                        {formatReadableDate(entry.dateFiled)}
                       </span>
                     </td>
-                    <td className="py-3 px-4 tabular-nums text-xs text-brand-muted whitespace-nowrap tabular-nums">
-                      {entry.dateFiled}
+
+                    <td className="py-2 px-3.5 align-middle">
+                      <div
+                        className="text-sm font-medium text-brand-navy truncate leading-5"
+                        title={entry.complainantName}
+                      >
+                        {entry.complainantName}
+                      </div>
                     </td>
-                    <td className="py-3 px-4 font-medium text-brand-navy">
-                      {entry.complainantName}
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <span
-                          className={
+
+                    <td className="py-2 px-3.5 align-middle">
+                      <div className="flex flex-col gap-0.5 min-w-0">
+                        <div
+                          className={`text-sm font-medium truncate leading-5 ${
                             entry.isUnidentified
-                              ? "tabular-nums text-xs font-bold text-[#9B1C48]"
-                              : "font-medium text-brand-navy"
+                              ? "italic text-brand-muted"
+                              : "text-brand-navy"
+                          }`}
+                          title={
+                            entry.isUnidentified
+                              ? `${entry.respondentName} — Unidentified suspect`
+                              : entry.respondentName
                           }
                         >
                           {entry.respondentName}
-                        </span>
-                        {isRepeat && (
-                          <span
-                            title="Repeat Respondent Flag"
-                            className="inline-flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] tabular-nums font-bold bg-[#FEF2F2] text-[#DC2626] border border-[#DC2626]"
-                          >
-                            <AlertTriangle className="w-2.5 h-2.5" />
-                            REPEAT
+                        </div>
+                        {entry.isUnidentified ? (
+                          <span className="text-[11px] text-brand-muted/85 leading-tight">
+                            Unidentified
                           </span>
-                        )}
+                        ) : isRepeat ? (
+                          <span
+                            title="Repeat respondent — appears in multiple blotter records"
+                            className="self-start inline-flex items-center px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-semibold leading-none whitespace-nowrap"
+                          >
+                            Repeat respondent
+                          </span>
+                        ) : null}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs text-brand-navy">
-                      {entry.natureOfComplaint}
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <TrackBadge track={entry.triageTrack} />
-                    </td>
-                    <td className="py-3 px-4 whitespace-nowrap">
-                      <StatusBadge status={entry.status} />
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap no-print">
-                      <Link
-                        href={`/blotter/${entry.id}`}
-                        className="tabular-nums text-xs font-bold text-brand-royal hover:text-brand-navy underline-offset-4 hover:underline"
+
+                    <td className="py-2 px-3.5 align-middle">
+                      <div
+                        className="text-sm text-brand-navy truncate leading-5"
+                        title={entry.natureOfComplaint}
                       >
-                        OPEN →
-                      </Link>
+                        {entry.natureOfComplaint}
+                      </div>
+                    </td>
+
+                    <td className="py-2 px-3.5 align-middle whitespace-nowrap">
+                      <BlotterStatusCell entry={entry} />
+                    </td>
+
+                    <td className="py-2 px-3.5 align-middle text-right whitespace-nowrap no-print">
+                      <BlotterViewLink id={entry.id} entryNo={entry.entryNo} />
                     </td>
                   </tr>
                 );
               })}
+
+              {scopedEntries.length === 0 && (
+                <tr>
+                  <td colSpan={7} className="py-10 text-center text-sm text-brand-muted">
+                    No verified blotter records in this period.
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
+        </div>
+
+        {/* Tablet & Mobile Stacked Cards (No Horizontal Scroll) */}
+        <div className="xl:hidden">
+          <div className="bg-brand-navy text-white px-4 py-2.5 flex items-center justify-between text-[11px] uppercase tracking-wider font-bold">
+            <span>Recent Records</span>
+            <span className="font-normal text-white/80">
+              Latest {Math.min(8, scopedEntries.length)}
+            </span>
+          </div>
+
+          {scopedEntries.length > 0 ? (
+            <div className="p-3 sm:p-4 bg-brand-gray/40 grid grid-cols-1 md:grid-cols-2 gap-3">
+              {scopedEntries.slice(0, 8).map((entry) => {
+                const isRepeat = repeatRespondents.some((r) =>
+                  r.entries.some((re) => re.id === entry.id)
+                );
+                const statusMeta = getPrimaryStatusMeta(entry);
+                const trackMeta = getNonRedundantTrackMeta(entry, statusMeta.label);
+
+                return (
+                  <article
+                    key={entry.id}
+                    className="bg-white border border-brand-rule p-4 flex flex-col justify-between gap-3 hover:border-brand-royal/60 transition-colors min-w-0"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-brand-navy">{entry.entryNo}</p>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          {formatReadableDate(entry.dateFiled)} ·{" "}
+                          <span className="text-brand-muted">{entry.logbookRef}</span>
+                        </p>
+                      </div>
+                      <BlotterStatusPill entry={entry} />
+                    </div>
+
+                    <div className="space-y-2 min-w-0">
+                      <p
+                        className="text-sm font-semibold text-brand-navy truncate"
+                        title={entry.natureOfComplaint}
+                      >
+                        {entry.natureOfComplaint}
+                      </p>
+
+                      <div className="pt-2 border-t border-brand-rule/60">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-brand-muted">
+                          Respondent
+                        </span>
+                        <p
+                          className={`text-sm font-medium mt-0.5 truncate ${
+                            entry.isUnidentified
+                              ? "italic text-brand-muted"
+                              : "text-brand-navy"
+                          }`}
+                          title={entry.respondentName}
+                        >
+                          {entry.respondentName}
+                        </p>
+                        {entry.isUnidentified ? (
+                          <span className="block text-[11px] text-brand-muted/85 mt-0.5">
+                            Unidentified
+                          </span>
+                        ) : isRepeat ? (
+                          <span className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-semibold leading-none">
+                            Repeat respondent
+                          </span>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="pt-2.5 border-t border-brand-rule flex items-center justify-between gap-2">
+                      {trackMeta ? (
+                        <span
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${trackMeta.textClass}`}
+                          title={trackMeta.description}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${trackMeta.dotClass}`}
+                            aria-hidden="true"
+                          />
+                          {trackMeta.label}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-brand-muted">
+                          {entry.logbookRef}
+                        </span>
+                      )}
+
+                      <div className="no-print">
+                        <BlotterViewLink id={entry.id} entryNo={entry.entryNo} />
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-10 px-4 text-center text-sm text-brand-muted">
+              No verified blotter records in this period.
+            </div>
+          )}
         </div>
       </section>
       )}
