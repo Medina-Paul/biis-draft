@@ -1,11 +1,9 @@
 "use client";
 
 import React, { Suspense, useMemo, useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -16,12 +14,21 @@ import {
   X,
 } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
+import {
+  BlotterStatusCell,
+  BlotterStatusPill,
+  BlotterViewLink,
+  formatReadableDate,
+  formatReadableTime,
+  getNonRedundantTrackMeta,
+  getPrimaryStatusMeta,
+} from "@/components/BlotterTablePrimitives";
 import { STREET_OUTSIDE } from "@/lib/address";
 import { computeRepeatRespondents, nameSimilarity } from "@/lib/fuzzy-match";
 import { MALAMIG_ZONES } from "@/lib/malamig-zones";
 import { can, canViewCase } from "@/lib/permissions";
 import { maskEntryAddress } from "@/lib/privacy";
-import type { AddressParts, BlotterEntry, CaseStatus, TriageTrack } from "@/lib/types";
+import type { AddressParts, CaseStatus, TriageTrack } from "@/lib/types";
 
 const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
 
@@ -38,38 +45,6 @@ const SHORT_ZONE_LABELS: Record<string, string> = {
 
 function shortenZone(zone: string): string {
   return SHORT_ZONE_LABELS[zone] ?? zone;
-}
-
-/**
- * Formats an ISO YYYY-MM-DD date string as "Dec 5, 2026" without UTC timezone shifts.
- */
-function formatReadableDate(isoDate: string): string {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(isoDate?.trim() ?? "");
-  if (!match) return isoDate || "—";
-  const year = Number(match[1]);
-  const month = Number(match[2]) - 1;
-  const day = Number(match[3]);
-  const d = new Date(year, month, day);
-  if (Number.isNaN(d.getTime())) return isoDate;
-  return d.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
-}
-
-/**
- * Formats 24-hour "HH:MM" as readable "10:30 PM".
- */
-function formatReadableTime(time24: string): string {
-  const match = /^(\d{1,2}):(\d{2})/.exec(time24?.trim() ?? "");
-  if (!match) return time24 || "—";
-  const hour24 = Number(match[1]);
-  const minute = match[2];
-  if (Number.isNaN(hour24) || hour24 > 23) return time24;
-  const suffix = hour24 >= 12 ? "PM" : "AM";
-  const hour12 = hour24 % 12 || 12;
-  return `${hour12}:${minute} ${suffix}`;
 }
 
 /**
@@ -184,128 +159,6 @@ function formatDisplayAddress(
     isMaskedOnly: false,
     tooltip: fullMasked,
   };
-}
-
-interface PrimaryStatusMeta {
-  label: string;
-  pillClass: string;
-  dotClass: string;
-  description: string;
-}
-
-function getPrimaryStatusMeta(entry: BlotterEntry): PrimaryStatusMeta {
-  if (entry.verificationStatus === "Pending Verification") {
-    return {
-      label: "Pending Verification",
-      pillClass: "bg-amber-50 text-amber-800",
-      dotClass: "bg-amber-500",
-      description: `Case status is ${entry.status}; awaiting staff verification against the physical blotter form.`,
-    };
-  }
-
-  switch (entry.status) {
-    case "Active":
-      return {
-        label: "Active",
-        pillClass: "bg-blue-50 text-blue-700",
-        dotClass: "bg-blue-500",
-        description: "Verified record currently open and active.",
-      };
-    case "Settled":
-      return {
-        label: "Settled",
-        pillClass: "bg-emerald-50 text-emerald-700",
-        dotClass: "bg-emerald-500",
-        description: "Verified record resolved and settled at the barangay.",
-      };
-    case "Under Mediation":
-      return {
-        label: "Under Mediation",
-        pillClass: "bg-indigo-50 text-indigo-700",
-        dotClass: "bg-indigo-500",
-        description: "Verified record undergoing Lupon mediation proceedings.",
-      };
-    case "Endorsed to PNP":
-      return {
-        label: "Endorsed to PNP",
-        pillClass: "bg-rose-50 text-rose-700",
-        dotClass: "bg-rose-500",
-        description: "Verified record escalated to PNP Mandaluyong.",
-      };
-    case "CFA Issued":
-      return {
-        label: "CFA Issued",
-        pillClass: "bg-rose-50 text-rose-700",
-        dotClass: "bg-rose-600",
-        description: "Certificate to File Action issued for court/prosecutor filing.",
-      };
-    case "Referred External":
-      return {
-        label: "Referred External",
-        pillClass: "bg-slate-100 text-slate-700",
-        dotClass: "bg-slate-400",
-        description: "Non-resident respondent referred to their home barangay.",
-      };
-    case "Closed":
-      return {
-        label: "Closed",
-        pillClass: "bg-emerald-50/70 text-emerald-800",
-        dotClass: "bg-emerald-500",
-        description: "Verified record closed with no further barangay action required.",
-      };
-    case "Voided":
-      return {
-        label: "Voided",
-        pillClass: "bg-slate-200/80 text-slate-600 line-through",
-        dotClass: "bg-slate-500",
-        description: "Record voided by the Barangay Captain.",
-      };
-    default:
-      return {
-        label: entry.status,
-        pillClass: "bg-slate-100 text-slate-700",
-        dotClass: "bg-slate-400",
-        description: `Case status: ${entry.status}`,
-      };
-  }
-}
-
-function getTrackMeta(track: TriageTrack): {
-  label: string;
-  textClass: string;
-  dotClass: string;
-  description: string;
-} {
-  switch (track) {
-    case "Lupon":
-      return {
-        label: "Lupon",
-        textClass: "text-brand-muted",
-        dotClass: "bg-brand-navy/60",
-        description: "Katarungang Pambarangay mediation track.",
-      };
-    case "Bantay Bayan":
-      return {
-        label: "Bantay Bayan",
-        textClass: "text-brand-muted",
-        dotClass: "bg-amber-500/80",
-        description: "Immediate barangay tanod / peace-and-order response.",
-      };
-    case "PNP Endorsement":
-      return {
-        label: "Endorsed to PNP",
-        textClass: "text-rose-700",
-        dotClass: "bg-rose-500",
-        description: "Escalated to PNP Mandaluyong (severe offense or unidentified suspect).",
-      };
-    case "External Referral":
-      return {
-        label: "External Referral",
-        textClass: "text-slate-600",
-        dotClass: "bg-slate-400",
-        description: "Referred outside Barangay Malamig jurisdiction.",
-      };
-  }
 }
 
 function AddressLine({
@@ -832,9 +685,6 @@ function RegistryContent() {
                   entry.incidentDate,
                   entry.dateFiled
                 );
-                const statusMeta = getPrimaryStatusMeta(entry);
-                const trackMeta = getTrackMeta(entry.triageTrack);
-                const statusTooltip = `${statusMeta.label} — ${statusMeta.description} Track: ${trackMeta.label} (${trackMeta.description})`;
 
                 return (
                   <tr
@@ -984,43 +834,14 @@ function RegistryContent() {
                       </div>
                     </td>
 
-                    {/* 6. Status (Single primary badge + plain triage track line) */}
+                    {/* 6. Status (Single primary badge + non-redundant triage track line) */}
                     <td className="py-2 px-3 align-middle whitespace-nowrap">
-                      <div className="flex flex-col items-start gap-1" title={statusTooltip}>
-                        <span
-                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold leading-tight ${statusMeta.pillClass}`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${statusMeta.dotClass}`}
-                            aria-hidden="true"
-                          />
-                          {statusMeta.label}
-                        </span>
-                        <span
-                          className={`inline-flex items-center gap-1.5 text-[11px] font-medium leading-tight pl-1 ${trackMeta.textClass}`}
-                        >
-                          <span
-                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${trackMeta.dotClass}`}
-                            aria-hidden="true"
-                          />
-                          {trackMeta.label}
-                        </span>
-                      </div>
+                      <BlotterStatusCell entry={entry} />
                     </td>
 
                     {/* 7. Action */}
                     <td className="py-2 px-3 align-middle text-right whitespace-nowrap">
-                      <Link
-                        href={`/blotter/${entry.id}`}
-                        title={`View full record ${entry.entryNo}`}
-                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-semibold text-brand-royal hover:text-brand-navy hover:bg-brand-royal/10 rounded transition-colors group"
-                      >
-                        <span>View</span>
-                        <ArrowRight
-                          className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5"
-                          aria-hidden="true"
-                        />
-                      </Link>
+                      <BlotterViewLink id={entry.id} entryNo={entry.entryNo} />
                     </td>
                   </tr>
                 );
@@ -1068,7 +889,7 @@ function RegistryContent() {
                   entry.dateFiled
                 );
                 const statusMeta = getPrimaryStatusMeta(entry);
-                const trackMeta = getTrackMeta(entry.triageTrack);
+                const trackMeta = getNonRedundantTrackMeta(entry, statusMeta.label);
 
                 return (
                   <article
@@ -1108,16 +929,7 @@ function RegistryContent() {
                         </div>
                       </div>
 
-                      <span
-                        title={`${statusMeta.label} — ${statusMeta.description}`}
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${statusMeta.pillClass}`}
-                      >
-                        <span
-                          className={`w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        {statusMeta.label}
-                      </span>
+                      <BlotterStatusPill entry={entry} />
                     </div>
 
                     {/* Card Body: Nature + Respondent */}
@@ -1164,24 +976,22 @@ function RegistryContent() {
 
                     {/* Card Footer: Triage Track + View Action */}
                     <div className="pt-2.5 border-t border-brand-rule flex items-center justify-between gap-2">
-                      <span
-                        className={`inline-flex items-center gap-1.5 text-xs font-medium ${trackMeta.textClass}`}
-                        title={trackMeta.description}
-                      >
+                      {trackMeta ? (
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${trackMeta.dotClass}`}
-                          aria-hidden="true"
-                        />
-                        {trackMeta.label}
-                      </span>
+                          className={`inline-flex items-center gap-1.5 text-xs font-medium ${trackMeta.textClass}`}
+                          title={trackMeta.description}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${trackMeta.dotClass}`}
+                            aria-hidden="true"
+                          />
+                          {trackMeta.label}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-brand-muted">{entry.logbookRef}</span>
+                      )}
 
-                      <Link
-                        href={`/blotter/${entry.id}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-brand-royal hover:text-brand-navy hover:bg-brand-royal/10 rounded transition-colors"
-                      >
-                        <span>View</span>
-                        <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Link>
+                      <BlotterViewLink id={entry.id} entryNo={entry.entryNo} />
                     </div>
                   </article>
                 );
