@@ -53,9 +53,9 @@ async function extractWithGeminiDirect(
   const candidates = Array.from(
     new Set([
       ...(preferred ? [preferred] : []),
-      "gemini-3.8-flash",
-      "gemini-3.5-flash",
+      "gemini-3-flash-preview",
       "gemini-3.5-flash-lite",
+      "gemini-3.1-flash-lite",
     ])
   );
 
@@ -67,9 +67,13 @@ async function extractWithGeminiDirect(
         model
       )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
+      const supportsMinimalThinking =
+        model.includes("3-flash") || model.includes("3.5-flash");
+
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(15_000),
         body: JSON.stringify({
           system_instruction: { parts: [{ text: OCR_SYSTEM_PROMPT }] },
           contents: [
@@ -91,6 +95,9 @@ async function extractWithGeminiDirect(
           generationConfig: {
             temperature: 0.1,
             responseMimeType: "application/json",
+            ...(supportsMinimalThinking
+              ? { thinkingConfig: { thinkingLevel: "minimal" } }
+              : {}),
           },
         }),
       });

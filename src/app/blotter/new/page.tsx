@@ -205,6 +205,25 @@ export default function EncodeBlotterPage() {
     reader.readAsDataURL(file);
   };
 
+  const downscaleImageForOcr = (dataUrl: string, maxDim = 1600): Promise<string> =>
+    new Promise((resolve) => {
+      const img = new window.Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) return resolve(dataUrl);
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => resolve(dataUrl);
+      img.src = dataUrl;
+    });
+
   const handleRealOcrExtraction = async () => {
     if (!scanDataUrlForOcr) {
       setOcrNotice({ kind: "warn", text: "Upload a photo of the blotter form first." });
@@ -213,10 +232,11 @@ export default function EncodeBlotterPage() {
     setOcrExtracting(true);
     setOcrNotice(null);
     try {
+      const optimizedImage = await downscaleImageForOcr(scanDataUrlForOcr);
       const res = await fetch("/api/ocr/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ imageDataUrl: scanDataUrlForOcr }),
+        body: JSON.stringify({ imageDataUrl: optimizedImage }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
