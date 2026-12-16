@@ -438,9 +438,9 @@ export default function EncodeBlotterPage() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="w-full space-y-6">
       {/* Top Mode Banner */}
-      <section className="swiss-grid-card p-5 border-t-4 border-t-brand-royal flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <section className="swiss-grid-card w-full p-5 border-t-4 border-t-brand-royal flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <span className="tabular-nums text-xs font-bold px-2 py-0.5 bg-brand-navy text-white">
@@ -459,7 +459,7 @@ export default function EncodeBlotterPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setOcrMode(false)}
@@ -659,10 +659,10 @@ export default function EncodeBlotterPage() {
         <form
           noValidate
           onSubmit={handleOpenReview}
-          className={`${ocrMode ? "lg:col-span-7" : "max-w-5xl"} space-y-5`}
+          className={`${ocrMode ? "lg:col-span-7" : "w-full"} min-w-0 space-y-5`}
         >
           {/* Physical Form Header Strip Mirror */}
-          <div className="swiss-grid-card overflow-hidden">
+          <div className="swiss-grid-card w-full overflow-hidden">
             <div className="bg-brand-navy text-white px-6 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div>
                 <p className="tabular-nums text-[10px] uppercase tracking-[0.2em] text-brand-gold">
@@ -926,7 +926,7 @@ export default function EncodeBlotterPage() {
                             Under Katarungang Pambarangay rules, non-resident respondents must be referred to their home barangay.
                           </p>
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
                             type="button"
                             onClick={() => handleResidencyChange(true)}
