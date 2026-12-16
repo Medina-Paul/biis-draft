@@ -4,13 +4,13 @@ import React, { useMemo, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
   Download,
-  FilePlus2,
   MapPin,
   Printer,
   RefreshCw,
-  ShieldAlert,
 } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
 import { formatClock, useDashboardSnapshot } from "@/components/useDashboardSnapshot";
@@ -23,6 +23,11 @@ import {
   getNonRedundantTrackMeta,
   getPrimaryStatusMeta,
 } from "@/components/BlotterTablePrimitives";
+import {
+  AnalyticsCard,
+  VerticalBarChart,
+  type VerticalBarItem,
+} from "@/components/OverviewAnalyticsCard";
 import { computeRepeatRespondents } from "@/lib/fuzzy-match";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
 import { can } from "@/lib/permissions";
@@ -42,6 +47,15 @@ function formatMonthLabel(key: string) {
   const date = new Date(Number(y), Number(m) - 1, 1);
   return date.toLocaleString("en-PH", { month: "short", year: "numeric" });
 }
+
+const TIME_BUCKET_READABLE = [
+  "12 AM – 4 AM",
+  "4 AM – 8 AM",
+  "8 AM – 12 PM",
+  "12 PM – 4 PM",
+  "4 PM – 8 PM",
+  "8 PM – 12 AM",
+] as const;
 
 export default function DashboardPage() {
   const { entries: allEntries, settings, activeRole, repeatRespondentCount, setThreshold } = useBiis();
@@ -144,7 +158,6 @@ export default function DashboardPage() {
   }, [scopedEntries]);
 
   const timeOfDay = useMemo(() => computeTimeOfDay(scopedEntries), [scopedEntries]);
-  const maxBucket = Math.max(...timeOfDay.map((b) => b.count), 1);
 
   const quality = useMemo(() => assessDataQuality(entries), [entries]);
 
@@ -158,7 +171,67 @@ export default function DashboardPage() {
   );
 
   const maxCategory = categoryBreakdown[0]?.count ?? 1;
-  const maxMonth = Math.max(...monthlyTrend.map((m) => m.count), 1);
+
+  // Monthly chart metadata & bars (always single row, year shown when multiple years exist)
+  const monthlyYears = useMemo(() => {
+    const years = Array.from(new Set(monthlyTrend.map((m) => m.month.slice(0, 4)))).sort();
+    return years;
+  }, [monthlyTrend]);
+  const monthlyMetaLabel =
+    monthlyYears.length === 0
+      ? "—"
+      : monthlyYears.length === 1
+      ? monthlyYears[0]
+      : `${monthlyYears[0]}–${monthlyYears[monthlyYears.length - 1]}`;
+  const showYearSubLabel = monthlyYears.length > 1;
+  const latestMonthKey = monthlyTrend[monthlyTrend.length - 1]?.month ?? "";
+
+  const monthlyBarItems = useMemo<VerticalBarItem[]>(
+    () =>
+      monthlyTrend.map((m) => {
+        const [monthShort, yearStr] = m.label.split(" ");
+        return {
+          id: m.month,
+          label: monthShort || m.label,
+          subLabel: showYearSubLabel ? yearStr : undefined,
+          value: m.count,
+          tooltip: `${m.label} — ${m.count} ${m.count === 1 ? "incident" : "incidents"} (click to filter)`,
+          highlighted: m.month === latestMonthKey,
+          selected: selectedMonth === m.month,
+        };
+      }),
+    [monthlyTrend, showYearSubLabel, latestMonthKey, selectedMonth]
+  );
+
+  // Time-of-day chart bars + peak caption
+  const peakTimeBucket = useMemo(() => {
+    let peakIdx = -1;
+    let peakVal = 0;
+    timeOfDay.forEach((b, i) => {
+      if (b.count > peakVal) {
+        peakVal = b.count;
+        peakIdx = i;
+      }
+    });
+    return { index: peakIdx, count: peakVal };
+  }, [timeOfDay]);
+
+  const timeOfDayBarItems = useMemo<VerticalBarItem[]>(
+    () =>
+      timeOfDay.map((bucket, i) => {
+        const shortAxis = `${String(i * 4).padStart(2, "0")}–${String((i + 1) * 4).padStart(2, "0")}`;
+        return {
+          id: bucket.label,
+          label: shortAxis,
+          value: bucket.count,
+          tooltip: `${TIME_BUCKET_READABLE[i]} (${bucket.label}) — ${bucket.count} ${
+            bucket.count === 1 ? "incident" : "incidents"
+          }`,
+          highlighted: peakTimeBucket.index === i && bucket.count > 0,
+        };
+      }),
+    [timeOfDay, peakTimeBucket]
+  );
 
   const handleExportMonthly = () => {
     if (!canExport) return;
@@ -361,359 +434,442 @@ export default function DashboardPage() {
         ))}
       </section>
 
-      {/* Analytical Row: Category Bars + Monthly Volume + Repeat Watchlist */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Nature of Complaint Breakdown */}
-        <div className="lg:col-span-5 swiss-grid-card p-6">
-          <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
-            <div>
-              <span className="swiss-label">Distribution</span>
-              <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                Incidents by Nature of Complaint
-              </h2>
-            </div>
-            <span className="tabular-nums text-xs text-brand-muted tabular-nums">
-              N = {stats.total}
-            </span>
-          </div>
-
-          <div className="mt-5 space-y-3.5">
-            {categoryBreakdown.map((item) => {
-              const pct = Math.round((item.count / maxCategory) * 100);
-              return (
-                <div key={item.name}>
-                  <div className="flex items-center justify-between text-xs mb-1">
-                    <span className="font-medium text-brand-navy">{item.name}</span>
-                    <span className="tabular-nums font-bold text-brand-navy tabular-nums">
-                      {item.count}
-                    </span>
-                  </div>
-                  <div className="h-2.5 bg-brand-gray w-full overflow-hidden">
-                    <div
-                      className="h-full bg-brand-royal"
-                      style={{ width: `${pct}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-            {categoryBreakdown.length === 0 && (
-              <p className="text-sm text-brand-muted">No entries in selected period.</p>
+      {/* Six Analytics Cards (Uniform 12-Column Grid: 4+4+4 Desktop, 2-per-row Tablet, 1-per-row Mobile) */}
+      <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-12 gap-6 items-stretch">
+        {/* 1. Distribution: Incidents by Nature of Complaint */}
+        <div className={fullView ? "xl:col-span-4" : "xl:col-span-6"}>
+          <AnalyticsCard
+            category="Distribution"
+            title="Incidents by Nature of Complaint"
+            meta={`N = ${stats.total}`}
+          >
+            {categoryBreakdown.length === 0 ? (
+              <p className="text-sm text-brand-muted my-auto text-center py-8">
+                No entries in selected period.
+              </p>
+            ) : (
+              <div className="space-y-3">
+                {categoryBreakdown.map((item, idx) => {
+                  const widthPct = Math.max(4, Math.round((item.count / maxCategory) * 100));
+                  const sharePct =
+                    stats.total > 0 ? Math.round((item.count / stats.total) * 100) : 0;
+                  return (
+                    <div key={item.name} className="space-y-1.5 min-h-[36px]">
+                      <div className="flex items-center justify-between gap-3 text-xs">
+                        <span
+                          className="font-medium text-brand-navy truncate min-w-0"
+                          title={item.name}
+                        >
+                          {item.name}
+                        </span>
+                        <span className="tabular-nums shrink-0 text-right whitespace-nowrap">
+                          <span className="font-semibold text-brand-navy">{item.count}</span>
+                          <span className="text-brand-muted"> · {sharePct}%</span>
+                        </span>
+                      </div>
+                      <div className="h-2 rounded-full bg-slate-100 w-full overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all ${
+                            idx === 0 ? "bg-brand-navy" : "bg-brand-royal/75"
+                          }`}
+                          style={{ width: `${widthPct}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
             )}
-          </div>
+          </AnalyticsCard>
         </div>
 
-        {/* Monthly Trend + Top Area Counts */}
-        <div
-          className={`${
-            fullView ? "lg:col-span-4" : "lg:col-span-7"
-          } swiss-grid-card p-6 flex flex-col justify-between gap-6`}
-        >
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
-              <div>
-                <span className="swiss-label">Timeline</span>
-                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                  Monthly Blotter Volume
-                </h2>
-              </div>
-              <span className="tabular-nums text-[11px] text-brand-muted">2026</span>
-            </div>
+        {/* 2. Timeline: Monthly Blotter Volume + Compact Top Incident Zones */}
+        <div className={fullView ? "xl:col-span-4" : "xl:col-span-6"}>
+          <AnalyticsCard
+            category="Timeline"
+            title="Monthly Blotter Volume"
+            meta={monthlyMetaLabel}
+          >
+            <VerticalBarChart
+              items={monthlyBarItems}
+              ariaLabel={`Monthly blotter volume: ${monthlyTrend
+                .map((m) => `${m.label} ${m.count}`)
+                .join(", ")}`}
+              onSelect={(monthId) =>
+                setSelectedMonth((prev) => (prev === monthId ? "ALL" : monthId))
+              }
+              emptyMessage="No monthly records available."
+            />
 
-            <div className="mt-6 grid grid-cols-4 gap-3 items-end h-32 pt-2">
-              {monthlyTrend.map((m) => {
-                const heightPct = Math.max(18, Math.round((m.count / maxMonth) * 100));
-                const isSelected = selectedMonth === m.month;
-                return (
-                  <button
-                    key={m.month}
-                    type="button"
-                    onClick={() =>
-                      setSelectedMonth((prev) => (prev === m.month ? "ALL" : m.month))
-                    }
-                    className="flex flex-col items-center justify-end h-full group"
-                    title={`Filter to ${m.label}`}
+            {/* Compact Ranked Top Incident Zones */}
+            <div className="mt-5 pt-4 border-t border-brand-rule flex-1 flex flex-col">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
+                  Top Incident Zones
+                </span>
+                {settings.heatmapEnabled && canOpenMap && (
+                  <Link
+                    href="/heatmap"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-brand-royal hover:text-brand-navy transition-colors no-print"
                   >
-                    <span className="tabular-nums text-xs font-bold text-brand-navy tabular-nums mb-1.5">
-                      {m.count}
-                    </span>
-                    <div
-                      className={`w-full transition-colors ${
-                        isSelected
-                          ? "bg-[#C24470]"
-                          : "bg-brand-navy group-hover:bg-brand-royal"
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                    <span className="tabular-nums text-[10px] uppercase text-brand-muted mt-2">
-                      {m.label.split(" ")[0]}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    <span>Map</span>
+                    <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                  </Link>
+                )}
+              </div>
 
-          {/* Top Barangay Malamig Areas */}
-          <div className="pt-4 border-t border-brand-rule">
-            <div className="flex items-center justify-between mb-3">
-              <span className="swiss-label">Top Incident Zones (Area Counts Only)</span>
-              {settings.heatmapEnabled && canOpenMap && (
-                <Link
-                  href="/heatmap"
-                  className="inline-flex items-center gap-1 tabular-nums text-[11px] font-bold text-brand-royal hover:underline no-print"
-                >
-                  Map <MapPin className="w-3 h-3" />
-                </Link>
+              {zoneTop.length === 0 ? (
+                <p className="text-xs text-brand-muted py-3">No in-jurisdiction incidents.</p>
+              ) : (
+                <ol className="divide-y divide-brand-rule/70">
+                  {zoneTop.map((z, idx) => {
+                    const isFlagged = flaggedZones.has(z.zone);
+                    return (
+                      <li
+                        key={z.zone}
+                        className="h-9 flex items-center justify-between gap-2.5 text-xs"
+                      >
+                        <span className="tabular-nums text-brand-muted w-5 shrink-0">
+                          {String(idx + 1).padStart(2, "0")}
+                        </span>
+                        <span
+                          className="text-[13px] text-brand-navy truncate min-w-0 flex-1"
+                          title={z.zone}
+                        >
+                          {z.zone}
+                        </span>
+                        {isFlagged && (
+                          <span
+                            title={`Threshold reached (${settings.threshold.count}+ incidents in ${settings.threshold.days} days)`}
+                            aria-label="Threshold reached"
+                            className="text-amber-500 shrink-0"
+                          >
+                            <AlertTriangle className="w-3.5 h-3.5" />
+                          </span>
+                        )}
+                        <span className="tabular-nums font-semibold text-brand-navy w-7 text-right shrink-0">
+                          {z.count}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
               )}
             </div>
-            <div className="divide-y divide-brand-rule">
-              {zoneTop.map((z, idx) => (
-                <div
-                  key={z.zone}
-                  className="py-2 flex items-center justify-between text-xs gap-2"
-                >
-                  <span className="truncate text-brand-navy">
-                    <span className="tabular-nums text-brand-muted mr-2">0{idx + 1}</span>
-                    {z.zone}
-                    {flaggedZones.has(z.zone) && (
-                      <span className="ml-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
-                        Threshold reached
-                      </span>
-                    )}
-                  </span>
-                  <span className="tabular-nums font-bold px-2 py-0.5 bg-brand-gray border border-brand-rule text-brand-navy tabular-nums shrink-0">
-                    {z.count}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
+          </AnalyticsCard>
         </div>
 
-        {/* Repeat-Offender Watchlist (names: full view only) */}
+        {/* 3. Auto-Flag Engine: Repeat Respondents (Captain / full view only) */}
         {fullView && (
-        <div className="lg:col-span-3 swiss-grid-card p-6 border-t-4 border-t-[#DC2626] flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
-              <div>
-                <span className="swiss-label text-[#DC2626]">Auto-Flag Engine</span>
-                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                  Repeat Respondents
-                </h2>
-              </div>
-              <ShieldAlert className="w-4 h-4 text-[#DC2626]" />
-            </div>
-
-            <p className="text-[11px] text-brand-muted mt-3 leading-relaxed">
-              Fuzzy name clusters flagged for desk officer review (never auto-merged).
-            </p>
-
-            <div className="mt-4 divide-y divide-brand-rule">
-              {repeatRespondents.map((cluster) => (
-                <div key={cluster.canonicalName} className="py-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <p className="text-sm font-bold text-brand-navy">
-                        {cluster.canonicalName}
-                      </p>
-                      {cluster.variants.length > 1 && (
-                        <p className="tabular-nums text-[10px] text-brand-muted mt-0.5">
-                          Variants: {cluster.variants.join(" / ")}
-                        </p>
-                      )}
-                    </div>
-                    <span className="tabular-nums text-xs font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626] tabular-nums shrink-0">
-                      {cluster.entries.length}x
-                    </span>
-                  </div>
-                  <div className="mt-1.5 flex items-center justify-between text-[11px]">
-                    <span className="text-[#92400E] font-medium">
-                      {cluster.pendingCount > 0
-                        ? `${cluster.pendingCount} pending/active`
-                        : "All prior resolved"}
-                    </span>
-                    <Link
-                      href={`/blotter?q=${encodeURIComponent(cluster.canonicalName)}`}
-                      className="tabular-nums text-[11px] font-bold text-brand-royal hover:underline no-print"
+          <div className="xl:col-span-4">
+            <AnalyticsCard
+              category="Auto-Flag Engine"
+              title="Repeat Respondents"
+              subtitle="Fuzzy name clusters flagged for desk officer review (never auto-merged)."
+              meta={`${repeatRespondents.length} flagged`}
+            >
+              {repeatRespondents.length === 0 ? (
+                <p className="text-sm text-brand-muted my-auto text-center py-8">
+                  No repeat respondent clusters detected.
+                </p>
+              ) : (
+                <div className="max-h-[340px] overflow-y-auto divide-y divide-brand-rule/80 -mx-1 px-1">
+                  {repeatRespondents.map((cluster) => (
+                    <div
+                      key={cluster.canonicalName}
+                      className="min-h-[64px] py-2.5 flex items-center justify-between gap-3"
                     >
-                      Inspect →
-                    </Link>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p
+                          className="text-sm font-semibold text-brand-navy truncate leading-snug"
+                          title={cluster.canonicalName}
+                        >
+                          {cluster.canonicalName}
+                        </p>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium whitespace-nowrap shrink-0">
+                            {cluster.pendingCount > 0
+                              ? `${cluster.pendingCount} pending/active`
+                              : "All resolved"}
+                          </span>
+                          {cluster.variants.length > 1 && (
+                            <span
+                              className="text-xs text-brand-muted truncate min-w-0"
+                              title={`Variants: ${cluster.variants.join(" / ")}`}
+                            >
+                              Variants: {cluster.variants.join(" / ")}
+                            </span>
+                          )}
+                        </div>
+                      </div>
 
-          <Link
-            href="/blotter/new"
-            className="mt-4 w-full py-2.5 px-3 bg-brand-gray hover:bg-brand-navy hover:text-white border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 transition-colors no-print"
-          >
-            <FilePlus2 className="w-3.5 h-3.5" />
-            Encode Physical Form
-          </Link>
-        </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold tabular-nums whitespace-nowrap">
+                          {cluster.entries.length} cases
+                        </span>
+                        <Link
+                          href={`/blotter?q=${encodeURIComponent(cluster.canonicalName)}`}
+                          className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-royal hover:text-brand-navy transition-colors whitespace-nowrap no-print"
+                        >
+                          <span>Inspect</span>
+                          <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </AnalyticsCard>
+          </div>
         )}
-      </section>
 
-      {/* Time-of-day pattern, rule-based threshold flags, data quality */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5 swiss-grid-card p-6 border-t-4 border-t-brand-royal">
-          <div className="pb-3 border-b border-brand-rule">
-            <span className="swiss-label">Pattern</span>
-            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-              Incidents by Time of Day
-            </h2>
-            <p className="text-[11px] text-brand-muted mt-1 tabular-nums">
-              4-hour buckets · {monthLabel} · N = {scopedEntries.length}
-            </p>
-          </div>
-          <div
-            className="mt-5 grid grid-cols-6 gap-2 items-end h-40"
-            role="img"
-            aria-label={`Incidents by time of day: ${timeOfDay
-              .map((b) => `${b.label} ${b.count}`)
-              .join(", ")}`}
+        {/* 4. Pattern: Incidents by Time of Day */}
+        <div className="xl:col-span-4">
+          <AnalyticsCard
+            category="Pattern"
+            title="Incidents by Time of Day"
+            subtitle={`4-hour buckets · ${monthLabel}`}
+            meta={`N = ${scopedEntries.length}`}
           >
-            {timeOfDay.map((bucket, i) => {
-              const heightPct =
-                bucket.count === 0 ? 3 : Math.max(8, Math.round((bucket.count / maxBucket) * 70));
-              return (
-                <div key={bucket.label} className="flex flex-col items-center justify-end h-full">
-                  <span className="text-xs font-bold text-brand-navy tabular-nums mb-1">
-                    {bucket.count}
-                  </span>
-                  <div
-                    className="w-full bg-brand-royal"
-                    style={{ height: `${heightPct}%` }}
-                  />
-                  <span className="text-[10px] text-brand-muted tabular-nums mt-1.5">
-                    {String(i * 4).padStart(2, "0")}–{String((i + 1) * 4).padStart(2, "0")}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+            <VerticalBarChart
+              items={timeOfDayBarItems}
+              ariaLabel={`Incidents by time of day: ${timeOfDay
+                .map((b) => `${b.label} ${b.count}`)
+                .join(", ")}`}
+              emptyMessage="No time-of-day data available."
+            />
 
-        <div className="lg:col-span-4 swiss-grid-card p-6 border-t-4 border-t-brand-royal flex flex-col gap-4">
-          <div className="pb-3 border-b border-brand-rule">
-            <span className="swiss-label">Rule-based flags</span>
-            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-              Threshold Flags
-            </h2>
-            <p className="text-[11px] text-brand-muted mt-1 leading-relaxed">
-              Rule: {settings.threshold.count} or more incidents in the same zone within{" "}
-              {settings.threshold.days} days, counted up to today. A flag is a count, not an estimate.
-            </p>
-          </div>
-
-          {thresholdFlags.length === 0 ? (
-            <p className="text-sm text-brand-muted">No zone has reached the threshold.</p>
-          ) : (
-            <ul className="divide-y divide-brand-rule">
-              {thresholdFlags.map((flag) => (
-                <li
-                  key={flag.zone}
-                  className="py-2 flex items-center justify-between gap-2 text-xs"
-                >
-                  <span className="text-brand-navy font-medium">{flag.zone}</span>
-                  <span className="shrink-0 flex items-center gap-2">
-                    <span className="tabular-nums font-bold text-brand-navy">{flag.count}</span>
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
-                      Threshold reached
-                    </span>
+            <div className="mt-auto pt-4 border-t border-brand-rule flex items-center justify-between gap-2 text-xs">
+              {peakTimeBucket.index >= 0 ? (
+                <>
+                  <span className="text-brand-muted">
+                    Peak:{" "}
+                    <strong className="font-semibold text-brand-navy">
+                      {TIME_BUCKET_READABLE[peakTimeBucket.index]}
+                    </strong>
                   </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {canEditThreshold && (
-            <div className="pt-3 border-t border-brand-rule space-y-2">
-              <span className="swiss-label">Captain: set rule</span>
-              <div className="flex flex-wrap items-end gap-2">
-                <div>
-                  <label htmlFor="rule-count" className="block text-[11px] text-brand-muted mb-1">
-                    Incidents (N)
-                  </label>
-                  <input
-                    id="rule-count"
-                    type="number"
-                    min={1}
-                    max={50}
-                    value={ruleCount}
-                    onChange={(e) => setRuleCount(e.target.value)}
-                    className="w-20 h-9 px-2 bg-white border border-brand-rule text-sm tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label htmlFor="rule-days" className="block text-[11px] text-brand-muted mb-1">
-                    Period (days)
-                  </label>
-                  <input
-                    id="rule-days"
-                    type="number"
-                    min={1}
-                    max={365}
-                    value={ruleDays}
-                    onChange={(e) => setRuleDays(e.target.value)}
-                    className="w-24 h-9 px-2 bg-white border border-brand-rule text-sm tabular-nums"
-                  />
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSaveThreshold}
-                  className="h-9 px-3 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors"
-                >
-                  Save rule
-                </button>
-              </div>
-              <p className="text-[11px] text-brand-muted">Changes are written to the audit trail.</p>
+                  <span className="tabular-nums font-medium text-brand-muted">
+                    ({peakTimeBucket.count}{" "}
+                    {peakTimeBucket.count === 1 ? "incident" : "incidents"})
+                  </span>
+                </>
+              ) : (
+                <span className="text-brand-muted">No incidents recorded in this period.</span>
+              )}
             </div>
-          )}
+          </AnalyticsCard>
         </div>
 
-        <div
-          className={`lg:col-span-3 swiss-grid-card p-6 border-t-4 ${
-            quality.provisional ? "border-t-[#D97706]" : "border-t-brand-royal"
-          } flex flex-col gap-3`}
-        >
-          <div className="pb-3 border-b border-brand-rule">
-            <span className="swiss-label">Verified records</span>
-            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-              Data Quality
-            </h2>
-          </div>
-          <p className="tabular-nums text-4xl font-bold text-brand-navy">{quality.percent}%</p>
-          {quality.provisional ? (
-            <span className="self-start px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
-              PROVISIONAL
-            </span>
-          ) : (
-            <span className="self-start px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#ECFDF3] text-[#166534] border border-[#16A34A]">
-              Within limit
-            </span>
-          )}
-          <p className="text-[11px] text-brand-muted leading-relaxed">
-            of verified records have a missing or inconsistent category or location. Above{" "}
-            {PROVISIONAL_THRESHOLD_PERCENT}% the dashboard is marked provisional.
-          </p>
-          {fullView && quality.issues.length > 0 && (
-            <ul className="max-h-40 overflow-y-auto divide-y divide-brand-rule text-[11px]">
-              {quality.issues.map(({ entry, problems }) => (
-                <li key={entry.id} className="py-1.5">
-                  <Link
-                    href={`/blotter/${entry.id}`}
-                    className="tabular-nums font-bold text-brand-royal hover:underline"
+        {/* 5. Rule-Based Flags: Threshold Flags */}
+        <div className="xl:col-span-4">
+          <AnalyticsCard
+            category="Rule-Based Flags"
+            title="Threshold Flags"
+            subtitle={`Rule: ${settings.threshold.count}+ incidents in the same zone within ${settings.threshold.days} days.`}
+            meta={`${thresholdFlags.length} active`}
+          >
+            <div className="flex-1 min-h-0">
+              {thresholdFlags.length === 0 ? (
+                <p className="text-sm text-brand-muted py-4">
+                  No zone has reached the current threshold.
+                </p>
+              ) : (
+                <ul className="max-h-[168px] overflow-y-auto divide-y divide-brand-rule/80 -mx-1 px-1">
+                  {thresholdFlags.map((flag) => (
+                    <li
+                      key={flag.zone}
+                      className="h-10 flex items-center justify-between gap-2.5 text-xs"
+                    >
+                      <span
+                        className="text-[13px] font-medium text-brand-navy truncate min-w-0 flex-1"
+                        title={flag.zone}
+                      >
+                        {flag.zone}
+                      </span>
+                      <span className="tabular-nums font-semibold text-brand-navy w-6 text-right shrink-0">
+                        {flag.count}
+                      </span>
+                      <span
+                        title={`Threshold reached: ${flag.count} incidents within ${settings.threshold.days} days`}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold whitespace-nowrap shrink-0"
+                      >
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                        Flagged
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {canEditThreshold && (
+              <div className="mt-5 pt-4 border-t border-brand-rule space-y-2.5">
+                <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
+                  Captain: Set Rule
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                  <div>
+                    <label
+                      htmlFor="rule-count"
+                      className="block text-xs text-brand-muted mb-1"
+                    >
+                      Incidents (N)
+                    </label>
+                    <input
+                      id="rule-count"
+                      type="number"
+                      min={1}
+                      max={50}
+                      value={ruleCount}
+                      onChange={(e) => setRuleCount(e.target.value)}
+                      className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-sm text-brand-navy tabular-nums"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="rule-days"
+                      className="block text-xs text-brand-muted mb-1"
+                    >
+                      Period (days)
+                    </label>
+                    <input
+                      id="rule-days"
+                      type="number"
+                      min={1}
+                      max={365}
+                      value={ruleDays}
+                      onChange={(e) => setRuleDays(e.target.value)}
+                      className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-sm text-brand-navy tabular-nums"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleSaveThreshold}
+                    className="w-full h-10 px-3 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold transition-colors whitespace-nowrap"
                   >
-                    {entry.entryNo}
-                  </Link>
-                  <span className="block text-brand-muted">{problems.join("; ")}</span>
-                </li>
-              ))}
-            </ul>
-          )}
+                    Save Rule
+                  </button>
+                </div>
+                <p className="text-[11px] text-brand-muted">
+                  Changes are written to the audit trail.
+                </p>
+              </div>
+            )}
+          </AnalyticsCard>
+        </div>
+
+        {/* 6. Verified Records: Data Quality */}
+        <div className="xl:col-span-4">
+          <AnalyticsCard
+            category="Verified Records"
+            title="Data Quality"
+            meta={`${quality.total} checked`}
+          >
+            {/* Clear KPI + Soft-Tint Status Badge */}
+            <div className="flex items-center gap-3">
+              <p className="tabular-nums text-[34px] leading-none font-semibold text-brand-navy">
+                {quality.percent}%
+              </p>
+              {quality.provisional ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                  Provisional
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  Within limit
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-brand-muted mt-2.5 leading-relaxed">
+              Verified records with a missing or inconsistent category or location (limit:{" "}
+              {PROVISIONAL_THRESHOLD_PERCENT}%).
+            </p>
+
+            {/* Thin Progress Bar Against 10% Limit */}
+            <div className="mt-4 space-y-1.5">
+              <div className="h-2 rounded-full bg-slate-100 w-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    quality.provisional ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        quality.percent > 0 ? 4 : 0,
+                        Math.round((quality.percent / PROVISIONAL_THRESHOLD_PERCENT) * 100)
+                      )
+                    )}%`,
+                  }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-brand-muted tabular-nums">
+                <span>0%</span>
+                <span>
+                  {quality.percent}% of {PROVISIONAL_THRESHOLD_PERCENT}% limit
+                </span>
+              </div>
+            </div>
+
+            {/* Compact Records Needing Review List (Max 3 Rows + View All Link) */}
+            {fullView && (
+              <div className="mt-5 pt-4 border-t border-brand-rule flex-1 flex flex-col">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
+                    Records needing review ({quality.issues.length})
+                  </span>
+                  {quality.issues.length > 0 && (
+                    <Link
+                      href="/blotter"
+                      className="text-xs font-semibold text-brand-royal hover:text-brand-navy transition-colors no-print"
+                    >
+                      View all
+                    </Link>
+                  )}
+                </div>
+
+                {quality.issues.length === 0 ? (
+                  <p className="text-xs text-brand-muted py-2">
+                    All verified records pass category and location checks.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-brand-rule/70">
+                    {quality.issues.slice(0, 3).map(({ entry, problems }) => {
+                      const reasonText = problems.join("; ");
+                      return (
+                        <li
+                          key={entry.id}
+                          className="h-9 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <Link
+                            href={`/blotter/${entry.id}`}
+                            className="tabular-nums font-semibold text-brand-navy hover:text-brand-royal shrink-0"
+                          >
+                            {entry.entryNo}
+                          </Link>
+                          <span
+                            className="text-brand-muted truncate min-w-0 flex-1"
+                            title={reasonText}
+                          >
+                            {reasonText}
+                          </span>
+                          <Link
+                            href={`/blotter/${entry.id}`}
+                            className="text-xs font-semibold text-brand-royal hover:text-brand-navy shrink-0 no-print"
+                          >
+                            View
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </AnalyticsCard>
         </div>
       </section>
 
