@@ -23,12 +23,120 @@ export interface ExtractedBlotterDraft {
   statementOfComplaint?: string;
 }
 
+const OCR_SYSTEM_PROMPT = `You extract handwritten or printed Barangay Malamig (Mandaluyong City) blotter form fields into strict JSON.
+Return ONLY a JSON object (no markdown fences) with any of these optional string keys:
+logbookRef, dateFiled (YYYY-MM-DD), complainantName, age, sex ("Male"|"Female"), civilStatus ("Single"|"Married"|"Widowed"|"Separated"), complainantStreet, complainantHouseUnit, complainantContact (09XX-XXX-XXXX), respondentName, respondentStreet, respondentHouseUnit, respondentContact, incidentDate (YYYY-MM-DD), incidentTime (HH:MM 24h), placeStreet, placeHouseUnit, locationZone, natureOfComplaint, statementOfComplaint.
+Prefer natureOfComplaint from: ${COMPLAINT_CATEGORIES.join(", ")}.
+Prefer locationZone from: ${MALAMIG_ZONES.map((z) => z.name).join(", ")}.
+If a checkbox is marked with X or a checkmark, extract that selected value.
+Never invent facts not visible in the image.`;
+
+async function extractWithGeminiDirect(
+  apiKey: string,
+  imageDataUrl: string
+): Promise<
+  | { ok: true; draft: ExtractedBlotterDraft; model: string }
+  | { ok: false; code: "EXTRACTION_FAILED"; error: string }
+> {
+  const match = imageDataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
+  if (!match) {
+    return {
+      ok: false,
+      code: "EXTRACTION_FAILED",
+      error: "Invalid image format. Please upload a PNG, JPG, or WEBP photo.",
+    };
+  }
+  const mimeType = match[1];
+  const base64Data = match[2];
+  const model = process.env.GEMINI_OCR_MODEL || "gemini-3.5-flash-lite";
+
+  try {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        system_instruction: { parts: [{ text: OCR_SYSTEM_PROMPT }] },
+        contents: [
+          {
+            role: "user",
+            parts: [
+              {
+                text: "Extract all visible Barangay Malamig blotter form fields from this image as a JSON object.",
+              },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: base64Data,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          temperature: 0.1,
+          responseMimeType: "application/json",
+        },
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      return {
+        ok: false,
+        code: "EXTRACTION_FAILED",
+        error: `Gemini API returned ${res.status}: ${errText.slice(0, 220)}`,
+      };
+    }
+
+    const data = (await res.json()) as {
+      candidates?: Array<{
+        content?: { parts?: Array<{ text?: string }> };
+      }>;
+    };
+    const rawContent =
+      data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim() ?? "";
+    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) {
+      return {
+        ok: false,
+        code: "EXTRACTION_FAILED",
+        error: "Gemini did not return structured JSON for this image.",
+      };
+    }
+
+    const draft = JSON.parse(jsonMatch[0]) as ExtractedBlotterDraft;
+    return { ok: true, draft, model: `google/${model}` };
+  } catch (err) {
+    return {
+      ok: false,
+      code: "EXTRACTION_FAILED",
+      error: err instanceof Error ? err.message : "Gemini OCR extraction failed.",
+    };
+  }
+}
+
 export async function extractBlotterWithNeonAi(params: {
   imageDataUrl: string;
 }): Promise<
   | { ok: true; draft: ExtractedBlotterDraft; model: string }
-  | { ok: false; code: "NOT_CONFIGURED" | "NO_CREDITS" | "EXTRACTION_FAILED"; error: string; recoveryUrl?: string }
+  | {
+      ok: false;
+      code: "NOT_CONFIGURED" | "NO_CREDITS" | "EXTRACTION_FAILED";
+      error: string;
+      recoveryUrl?: string;
+    }
 > {
+  // Prefer direct Google Gemini Vision API when GEMINI_API_KEY is configured
+  const geminiKey = process.env.GEMINI_API_KEY?.trim();
+  if (geminiKey) {
+    return extractWithGeminiDirect(geminiKey, params.imageDataUrl);
+  }
+
+  // Fallback to Neon AI Gateway
   const baseUrl = process.env.NEON_AI_GATEWAY_BASE_URL;
   const token = process.env.NEON_AI_GATEWAY_TOKEN;
 
@@ -36,17 +144,11 @@ export async function extractBlotterWithNeonAi(params: {
     return {
       ok: false,
       code: "NOT_CONFIGURED",
-      error: "Neon AI Gateway is not configured in environment variables.",
+      error: "Neither GEMINI_API_KEY nor Neon AI Gateway is configured.",
     };
   }
 
   const model = process.env.NEON_OCR_MODEL || "gemini-2.5-flash";
-  const systemPrompt = `You extract handwritten or printed Barangay Malamig (Mandaluyong City) blotter form fields into strict JSON.
-Return ONLY a JSON object (no markdown fences) with any of these optional string keys:
-logbookRef, dateFiled (YYYY-MM-DD), complainantName, age, sex ("Male"|"Female"), civilStatus ("Single"|"Married"|"Widowed"|"Separated"), complainantStreet, complainantHouseUnit, complainantContact (09XX-XXX-XXXX), respondentName, respondentStreet, respondentHouseUnit, respondentContact, incidentDate (YYYY-MM-DD), incidentTime (HH:MM 24h), placeStreet, placeHouseUnit, locationZone, natureOfComplaint, statementOfComplaint.
-Prefer natureOfComplaint from: ${COMPLAINT_CATEGORIES.join(", ")}.
-Prefer locationZone from: ${MALAMIG_ZONES.map((z) => z.name).join(", ")}.
-Never invent facts not visible in the image.`;
 
   try {
     const res = await fetch(`${baseUrl.replace(/\/$/, "")}/v1/chat/completions`, {
@@ -59,7 +161,7 @@ Never invent facts not visible in the image.`;
         model,
         temperature: 0.1,
         messages: [
-          { role: "system", content: systemPrompt },
+          { role: "system", content: OCR_SYSTEM_PROMPT },
           {
             role: "user",
             content: [
@@ -90,7 +192,7 @@ Never invent facts not visible in the image.`;
         ok: false,
         code: "NO_CREDITS",
         error:
-          "Neon AI Gateway requires prepaid AI credits on your Neon account before vision OCR models can run. You can add credits in Neon Billing or use the Sample OCR Extract button for testing.",
+          "Neon AI Gateway requires prepaid AI credits on your Neon account before vision OCR models can run. You can add credits in Neon Billing or use the Sample OCR Fill button for testing.",
         recoveryUrl,
       };
     }

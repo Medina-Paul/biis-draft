@@ -269,7 +269,7 @@ export default function EncodeBlotterPage() {
       setOcrVerified(false);
       setOcrNotice({
         kind: "info",
-        text: `Extracted draft via Neon AI Gateway (${data.model}). Please verify every field against the scan.`,
+        text: `Extracted draft via AI Vision OCR (${data.model}). Please verify every field against the scan.`,
       });
     } catch {
       setOcrNotice({ kind: "warn", text: "Could not reach AI OCR endpoint." });
@@ -562,7 +562,7 @@ export default function EncodeBlotterPage() {
                   className="h-9 px-3 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
                 >
                   <ScanLine className="w-3.5 h-3.5" />
-                  {ocrExtracting ? "Extracting..." : "Extract with Neon AI OCR"}
+                  {ocrExtracting ? "Extracting..." : "Extract with AI OCR"}
                 </button>
               )}
 

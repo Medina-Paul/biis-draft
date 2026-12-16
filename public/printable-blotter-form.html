@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Barangay Malamig — Official Physical Blotter Form (BIIS)</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 12mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 20px;
+      background: #e5e7eb;
+      color: #111827;
+      font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+      font-size: 11px;
+      line-height: 1.35;
+    }
+
+    /* Screen-only helper toolbar */
+    .toolbar {
+      max-width: 210mm;
+      margin: 0 auto 14px auto;
+      padding: 10px 14px;
+      background: #0f2547;
+      color: #ffffff;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      border-bottom: 3px solid #d4a63a;
+    }
+
+    .toolbar-title {
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .toolbar button {
+      cursor: pointer;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      background: rgba(255, 255, 255, 0.12);
+      color: #ffffff;
+      padding: 6px 12px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .toolbar button:hover {
+      background: rgba(255, 255, 255, 0.24);
+    }
+
+    .toolbar button.primary {
+      background: #d4a63a;
+      border-color: #d4a63a;
+      color: #0f2547;
+    }
+
+    .toolbar button.active {
+      background: #1d4ed8;
+      border-color: #93c5fd;
+    }
+
+    /* Printable A4 Sheet */
+    .sheet {
+      width: 210mm;
+      min-height: 273mm;
+      margin: 0 auto;
+      background: #ffffff;
+      padding: 10mm 12mm;
+      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.14);
+      border: 1px solid #d1d5db;
+    }
+
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 8px;
+      border-bottom: 2.5px solid #000000;
+    }
+
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .seal {
+      width: 54px;
+      height: 54px;
+      object-fit: contain;
+    }
+
+    .header-text p {
+      margin: 0;
+    }
+
+    .republic {
+      font-size: 9px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .brgy-name {
+      font-size: 16px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .brgy-addr {
+      font-size: 9px;
+      color: #374151;
+    }
+
+    .form-title-box {
+      text-align: right;
+    }
+
+    .form-title {
+      font-size: 14px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .form-subtitle {
+      font-size: 9px;
+      text-transform: uppercase;
+      color: #374151;
+    }
+
+    .meta-bar {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      border: 1.5px solid #000;
+      border-top: none;
+      margin-bottom: 10px;
+    }
+
+    .meta-cell {
+      padding: 5px 8px;
+      border-right: 1px solid #000;
+    }
+
+    .meta-cell:last-child {
+      border-right: none;
+    }
+
+    .section {
+      margin-bottom: 9px;
+      border: 1.5px solid #000;
+    }
+
+    .section-title {
+      background: #111827;
+      color: #ffffff;
+      padding: 4px 8px;
+      font-size: 10px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+    }
+
+    .grid {
+      display: grid;
+      width: 100%;
+    }
+
+    .cols-2 { grid-template-columns: 1fr 1fr; }
+    .cols-3 { grid-template-columns: 1.6fr 0.7fr 1.2fr; }
+    .cols-4 { grid-template-columns: 1.8fr 0.6fr 0.9fr 1fr; }
+
+    .field {
+      padding: 5px 8px;
+      border-right: 1px solid #000;
+      border-bottom: 1px solid #000;
+      min-height: 36px;
+    }
+
+    .field:last-child {
+      border-right: none;
+    }
+
+    .row-last .field {
+      border-bottom: none;
+    }
+
+    .label {
+      display: block;
+      font-size: 8.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #374151;
+      margin-bottom: 3px;
+    }
+
+    .value {
+      font-size: 12px;
+      font-weight: 600;
+      color: #000000;
+      min-height: 16px;
+    }
+
+    .checkbox-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px 10px;
+      padding: 6px 8px;
+      border-bottom: 1px solid #000;
+    }
+
+    .zone-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 4px 10px;
+      padding: 6px 8px;
+    }
+
+    .cb-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+    }
+
+    .box {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 12px;
+      height: 12px;
+      border: 1.3px solid #000;
+      font-size: 9px;
+      font-weight: 800;
+      flex-shrink: 0;
+    }
+
+    .inline-opts {
+      display: flex;
+      gap: 12px;
+      align-items: center;
+      margin-top: 2px;
+    }
+
+    .narrative-box {
+      padding: 6px 8px 8px 8px;
+      min-height: 120px;
+    }
+
+    .ruled-lines {
+      margin-top: 4px;
+    }
+
+    .ruled-line {
+      border-bottom: 1px solid #6b7280;
+      height: 22px;
+    }
+
+    .narrative-filled {
+      font-size: 11.5px;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      padding-top: 4px;
+    }
+
+    .signatures {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 18px;
+      margin-top: 12px;
+      padding-top: 4px;
+    }
+
+    .sig-block {
+      text-align: center;
+    }
+
+    .sig-line {
+      border-bottom: 1.3px solid #000;
+      height: 28px;
+      margin-bottom: 4px;
+    }
+
+    .sig-label {
+      font-size: 9px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    .footer-note {
+      margin-top: 10px;
+      padding-top: 6px;
+      border-top: 1px dashed #6b7280;
+      font-size: 8.5px;
+      color: #4b5563;
+      display: flex;
+      justify-content: space-between;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+        padding: 0;
+      }
+      .toolbar {
+        display: none !important;
+      }
+      .sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+        border: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div class="toolbar-title">BIIS Printable Blotter Form (1:1 OCR Test Sheet)</div>
+    <div class="toolbar-actions">
+      <button type="button" id="btn-blank" class="active" onclick="setMode('blank')">
+        Blank Form (Handwrite)
+      </button>
+      <button type="button" id="btn-sample" onclick="setMode('sample')">
+        Pre-Filled Sample (Quick OCR Test)
+      </button>
+      <button type="button" class="primary" onclick="window.print()">
+        Print / Save PDF
+      </button>
+    </div>
+  </div>
+
+  <main class="sheet">
+    <!-- Official Header -->
+    <header class="header">
+      <div class="header-left">
+        <img src="./brand/seal.png" alt="Barangay Malamig Seal" class="seal" onerror="this.style.display='none'" />
+        <div class="header-text">
+          <p class="republic">Republic of the Philippines · City of Mandaluyong</p>
+          <p class="brgy-name">Barangay Malamig</p>
+          <p class="brgy-addr">555 Cresta Circle, Makiling St., Brgy. Malamig · Tel: 8477-7955 / 8533-1319</p>
+        </div>
+      </div>
+      <div class="form-title-box">
+        <div class="form-title">Barangay Blotter Form</div>
+        <div class="form-subtitle">Official Intake &amp; BIIS OCR Sheet</div>
+      </div>
+    </header>
+
+    <!-- Metadata Bar -->
+    <div class="meta-bar">
+      <div class="meta-cell">
+        <span class="label">Logbook Reference (Book &amp; Page)</span>
+        <div class="value" data-field="logbookRef"></div>
+      </div>
+      <div class="meta-cell">
+        <span class="label">Date Filed (YYYY-MM-DD)</span>
+        <div class="value" data-field="dateFiled"></div>
+      </div>
+      <div class="meta-cell">
+        <span class="label">BIIS Entry No. (Desk Use Only)</span>
+        <div class="value" data-field="entryNo"></div>
+      </div>
+    </div>
+
+    <!-- Section I: Complainant -->
+    <section class="section">
+      <div class="section-title">I. Complainant Details</div>
+      <div class="grid cols-4">
+        <div class="field">
+          <span class="label">Full Name (First, Middle, Last)</span>
+          <div class="value" data-field="complainantName"></div>
+        </div>
+        <div class="field">
+          <span class="label">Age</span>
+          <div class="value" data-field="age"></div>
+        </div>
+        <div class="field">
+          <span class="label">Sex</span>
+          <div class="inline-opts">
+            <span class="cb-item"><span class="box" data-check="sex-Male"></span> Male</span>
+            <span class="cb-item"><span class="box" data-check="sex-Female"></span> Female</span>
+          </div>
+        </div>
+        <div class="field">
+          <span class="label">Civil Status</span>
+          <div class="value" data-field="civilStatus"></div>
+        </div>
+      </div>
+      <div class="grid cols-3 row-last">
+        <div class="field">
+          <span class="label">Street / Area (Barangay Malamig, Mandaluyong)</span>
+          <div class="value" data-field="complainantStreet"></div>
+        </div>
+        <div class="field">
+          <span class="label">House / Unit No.</span>
+          <div class="value" data-field="complainantHouseUnit"></div>
+        </div>
+        <div class="field">
+          <span class="label">Contact Number (09XX-XXX-XXXX)</span>
+          <div class="value" data-field="complainantContact"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section II: Respondent -->
+    <section class="section">
+      <div class="section-title">II. Respondent Details</div>
+      <div class="grid cols-2">
+        <div class="field">
+          <span class="label">Full Name (or check Unidentified)</span>
+          <div class="value" data-field="respondentName"></div>
+        </div>
+        <div class="field">
+          <span class="label">Status / Residency</span>
+          <div class="inline-opts">
+            <span class="cb-item"><span class="box" data-check="resp-unid"></span> Unidentified (UNKNOWN)</span>
+            <span class="cb-item"><span class="box" data-check="resp-res-yes"></span> Brgy. Malamig Resident</span>
+            <span class="cb-item"><span class="box" data-check="resp-res-no"></span> Non-Resident</span>
+          </div>
+        </div>
+      </div>
+      <div class="grid cols-3 row-last">
+        <div class="field">
+          <span class="label">Respondent Street / Area</span>
+          <div class="value" data-field="respondentStreet"></div>
+        </div>
+        <div class="field">
+          <span class="label">House / Unit No.</span>
+          <div class="value" data-field="respondentHouseUnit"></div>
+        </div>
+        <div class="field">
+          <span class="label">Contact Number (09XX-XXX-XXXX)</span>
+          <div class="value" data-field="respondentContact"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section III: Incident Details -->
+    <section class="section">
+      <div class="section-title">III. Incident Details &amp; Classification</div>
+      <div class="grid cols-4">
+        <div class="field">
+          <span class="label">Place of Incident — Street / Area</span>
+          <div class="value" data-field="placeStreet"></div>
+        </div>
+        <div class="field">
+          <span class="label">House / Landmark</span>
+          <div class="value" data-field="placeHouseUnit"></div>
+        </div>
+        <div class="field">
+          <span class="label">Incident Date (YYYY-MM-DD)</span>
+          <div class="value" data-field="incidentDate"></div>
+        </div>
+        <div class="field">
+          <span class="label">Incident Time (HH:MM 24h)</span>
+          <div class="value" data-field="incidentTime"></div>
+        </div>
+      </div>
+
+      <div style="padding: 4px 8px 0 8px;">
+        <span class="label">Nature of Complaint (Check One)</span>
+      </div>
+      <div class="checkbox-grid">
+        <span class="cb-item"><span class="box" data-check="cat-Noise/Disturbance"></span> Noise/Disturbance</span>
+        <span class="cb-item"><span class="box" data-check="cat-Rental/Condo Dispute"></span> Rental/Condo Dispute</span>
+        <span class="cb-item"><span class="box" data-check="cat-Verbal Altercation"></span> Verbal Altercation</span>
+        <span class="cb-item"><span class="box" data-check="cat-Physical Injury"></span> Physical Injury</span>
+        <span class="cb-item"><span class="box" data-check="cat-Theft"></span> Theft</span>
+        <span class="cb-item"><span class="box" data-check="cat-Threats"></span> Threats</span>
+        <span class="cb-item"><span class="box" data-check="cat-Estafa / Unpaid Debt"></span> Estafa / Unpaid Debt</span>
+        <span class="cb-item"><span class="box" data-check="cat-Property Damage"></span> Property Damage</span>
+        <span class="cb-item"><span class="box" data-check="cat-Parking Dispute"></span> Parking Dispute</span>
+        <span class="cb-item"><span class="box" data-check="cat-Traffic / Minor Collision"></span> Traffic / Minor Collision</span>
+        <span class="cb-item"><span class="box" data-check="cat-Harassment"></span> Harassment</span>
+        <span class="cb-item"><span class="box" data-check="cat-Other"></span> Other</span>
+      </div>
+
+      <div style="padding: 4px 8px 0 8px;">
+        <span class="label">Location Zone (Barangay Malamig Jurisdiction)</span>
+      </div>
+      <div class="zone-grid">
+        <span class="cb-item"><span class="box" data-check="zone-Boni Avenue (Light Residences / Condo Corridor)"></span> Boni Avenue (Light Residences / Condo Corridor)</span>
+        <span class="cb-item"><span class="box" data-check="zone-Dansalan Street"></span> Dansalan Street</span>
+        <span class="cb-item"><span class="box" data-check="zone-Maysilo Circle / San Francisco St"></span> Maysilo Circle / San Francisco St</span>
+        <span class="cb-item"><span class="box" data-check="zone-Pioneer Street / Reliance"></span> Pioneer Street / Reliance</span>
+        <span class="cb-item"><span class="box" data-check="zone-Ligaya Street"></span> Ligaya Street</span>
+        <span class="cb-item"><span class="box" data-check="zone-Barangka Drive Border"></span> Barangka Drive Border</span>
+        <span class="cb-item"><span class="box" data-check="zone-Cresta Circle / Makiling Street (Barangay Hall)"></span> Cresta Circle / Makiling Street (Barangay Hall)</span>
+        <span class="cb-item"><span class="box" data-check="zone-Outside Barangay Malamig"></span> Outside Barangay Malamig</span>
+      </div>
+    </section>
+
+    <!-- Section IV: Statement of Complaint -->
+    <section class="section">
+      <div class="section-title">IV. Statement of Complaint / Narrative</div>
+      <div class="narrative-box">
+        <div id="narrative-blank" class="ruled-lines">
+          <div class="ruled-line"></div>
+          <div class="ruled-line"></div>
+          <div class="ruled-line"></div>
+          <div class="ruled-line"></div>
+          <div class="ruled-line"></div>
+          <div class="ruled-line"></div>
+        </div>
+        <div id="narrative-filled" class="narrative-filled" style="display: none;"></div>
+      </div>
+    </section>
+
+    <!-- Section V: Signatures -->
+    <div class="signatures">
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <div class="sig-label">Complainant Signature Over Printed Name</div>
+      </div>
+      <div class="sig-block">
+        <div class="sig-line"></div>
+        <div class="sig-label">Desk Officer / Receiving Personnel &amp; Date/Time</div>
+      </div>
+    </div>
+
+    <footer class="footer-note">
+      <span>CONFIDENTIAL — Protected under RA 10173 (Data Privacy Act of 2012)</span>
+      <span>BIIS Physical Intake Form v1.0 · Barangay Malamig</span>
+    </footer>
+  </main>
+
+  <script>
+    const SAMPLE = {
+      logbookRef: "Book 2, p. 49",
+      dateFiled: "2026-12-16",
+      entryNo: "BLM-2026-____",
+      complainantName: "Elena M. Bautista",
+      age: "34",
+      civilStatus: "Married",
+      complainantStreet: "Ligaya Street",
+      complainantHouseUnit: "No. 18",
+      complainantContact: "0917-555-0142",
+      respondentName: "Ramon C. Navarro",
+      respondentStreet: "Ligaya Street",
+      respondentHouseUnit: "No. 20",
+      respondentContact: "0918-555-0198",
+      placeStreet: "Ligaya Street",
+      placeHouseUnit: "In front of No. 18",
+      incidentDate: "2026-12-15",
+      incidentTime: "22:40",
+      checks: [
+        "sex-Female",
+        "resp-res-yes",
+        "cat-Noise/Disturbance",
+        "zone-Ligaya Street"
+      ],
+      narrative:
+        "Complainant reported loud videoke music and shouting from the neighboring residence at No. 20 Ligaya Street starting around 10:40 PM on December 15, 2026, continuing past barangay quiet hours despite two polite requests from the household. Requesting Lupon mediation and written undertaking to observe quiet hours."
+    };
+
+    function setMode(mode) {
+      const isSample = mode === "sample";
+      document.getElementById("btn-blank").classList.toggle("active", !isSample);
+      document.getElementById("btn-sample").classList.toggle("active", isSample);
+
+      document.querySelectorAll("[data-field]").forEach((el) => {
+        const key = el.getAttribute("data-field");
+        el.textContent = isSample ? (SAMPLE[key] || "") : "";
+      });
+
+      document.querySelectorAll("[data-check]").forEach((el) => {
+        const key = el.getAttribute("data-check");
+        el.textContent = isSample && SAMPLE.checks.includes(key) ? "X" : "";
+      });
+
+      document.getElementById("narrative-blank").style.display = isSample ? "none" : "block";
+      const filledEl = document.getElementById("narrative-filled");
+      filledEl.style.display = isSample ? "block" : "none";
+      filledEl.textContent = isSample ? SAMPLE.narrative : "";
+    }
+  </script>
+</body>
+</html>
