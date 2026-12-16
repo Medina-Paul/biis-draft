@@ -62,12 +62,48 @@ body {
 /* Leaflet map override for crisp integration */
 .leaflet-container {
   font-family: var(--font-inter), "Helvetica Neue", Arial, sans-serif !important;
-  background: var(--color-brand-gray) !important;
+  background: #f8fafc !important;
   z-index: 1;
 }
 
+/* Mute OSM basemap tiles only (never affects heatmap, boundary, markers, or legend) */
 .leaflet-tile-pane {
-  filter: grayscale(72%) contrast(1.04) brightness(1.03);
+  filter: grayscale(0.85) contrast(0.9) brightness(1.08);
+}
+
+.leaflet-control-zoom {
+  border: 1px solid var(--color-brand-rule) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1) !important;
+}
+
+.leaflet-control-zoom a {
+  background-color: #ffffff !important;
+  color: var(--color-brand-navy) !important;
+  border-bottom-color: var(--color-brand-rule) !important;
+  width: 30px !important;
+  height: 30px !important;
+  line-height: 28px !important;
+  font-weight: 600 !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: var(--color-brand-gray) !important;
+  color: var(--color-brand-royal) !important;
+}
+
+.leaflet-tooltip.biis-map-tooltip {
+  background: #ffffff;
+  border: 1px solid var(--color-brand-rule);
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  padding: 8px 10px;
+  color: var(--color-brand-navy);
+}
+
+.leaflet-tooltip-top.biis-map-tooltip::before {
+  border-top-color: var(--color-brand-rule);
 }
 
 /* Print-only official Barangay Malamig Blotter Sheet styling */
