@@ -48,75 +48,84 @@ async function extractWithGeminiDirect(
   }
   const mimeType = match[1];
   const base64Data = match[2];
-  const model = process.env.GEMINI_OCR_MODEL || "gemini-3.5-flash-lite";
 
-  try {
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const preferred = process.env.GEMINI_OCR_MODEL?.trim();
+  const candidates = Array.from(
+    new Set([
+      ...(preferred ? [preferred] : []),
+      "gemini-3.8-flash",
+      "gemini-3.5-flash",
+      "gemini-3.5-flash-lite",
+    ])
+  );
 
-    const res = await fetch(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: OCR_SYSTEM_PROMPT }] },
-        contents: [
-          {
-            role: "user",
-            parts: [
-              {
-                text: "Extract all visible Barangay Malamig blotter form fields from this image as a JSON object.",
-              },
-              {
-                inline_data: {
-                  mime_type: mimeType,
-                  data: base64Data,
+  let lastError = "Gemini OCR extraction failed.";
+
+  for (const model of candidates) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+        model
+      )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          system_instruction: { parts: [{ text: OCR_SYSTEM_PROMPT }] },
+          contents: [
+            {
+              role: "user",
+              parts: [
+                {
+                  text: "Carefully transcribe all visible handwritten or printed Barangay Malamig blotter form fields (including checked/circled checkboxes) from this image into a single JSON object.",
                 },
-              },
-            ],
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: base64Data,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: "application/json",
           },
-        ],
-        generationConfig: {
-          temperature: 0.1,
-          responseMimeType: "application/json",
-        },
-      }),
-    });
+        }),
+      });
 
-    if (!res.ok) {
-      const errText = await res.text();
-      return {
-        ok: false,
-        code: "EXTRACTION_FAILED",
-        error: `Gemini API returned ${res.status}: ${errText.slice(0, 220)}`,
+      if (!res.ok) {
+        const errText = await res.text();
+        lastError = `${model} returned ${res.status}: ${errText.slice(0, 220)}`;
+        // Fall back to next model on transient overload, rate-limit, or unavailable model
+        if ([404, 429, 500, 502, 503, 504].includes(res.status)) {
+          continue;
+        }
+        return { ok: false, code: "EXTRACTION_FAILED", error: lastError };
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: { parts?: Array<{ text?: string }> };
+        }>;
       };
-    }
+      const rawContent =
+        data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim() ?? "";
+      const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) {
+        lastError = `${model} did not return structured JSON for this image.`;
+        continue;
+      }
 
-    const data = (await res.json()) as {
-      candidates?: Array<{
-        content?: { parts?: Array<{ text?: string }> };
-      }>;
-    };
-    const rawContent =
-      data.candidates?.[0]?.content?.parts?.map((p) => p.text ?? "").join("").trim() ?? "";
-    const jsonMatch = rawContent.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      return {
-        ok: false,
-        code: "EXTRACTION_FAILED",
-        error: "Gemini did not return structured JSON for this image.",
-      };
+      const draft = JSON.parse(jsonMatch[0]) as ExtractedBlotterDraft;
+      return { ok: true, draft, model: `google/${model}` };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : `${model} extraction failed.`;
     }
-
-    const draft = JSON.parse(jsonMatch[0]) as ExtractedBlotterDraft;
-    return { ok: true, draft, model: `google/${model}` };
-  } catch (err) {
-    return {
-      ok: false,
-      code: "EXTRACTION_FAILED",
-      error: err instanceof Error ? err.message : "Gemini OCR extraction failed.",
-    };
   }
+
+  return { ok: false, code: "EXTRACTION_FAILED", error: lastError };
 }
 
 export async function extractBlotterWithNeonAi(params: {
