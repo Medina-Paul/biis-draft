@@ -5,3 +5,6 @@ out/
 .env.local
 .neon
 *.log
+
+.vercel
+.env*
