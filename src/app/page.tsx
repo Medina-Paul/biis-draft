@@ -38,7 +38,7 @@ function formatMonthLabel(key: string) {
 }
 
 export default function DashboardPage() {
-  const { entries: allEntries, settings, activeRole, recordAudit, setThreshold } = useBiis();
+  const { entries: allEntries, settings, activeRole, repeatRespondentCount, setThreshold } = useBiis();
   // Verified records only, recomputed from the store every 60 seconds (or on demand).
   const snapshot = useDashboardSnapshot();
   const entries = snapshot.entries;
@@ -88,6 +88,10 @@ export default function DashboardPage() {
     () => computeRepeatRespondents(entries.filter((e) => e.status !== "Voided")),
     [entries]
   );
+  const repeatFlagCount =
+    activeRole === "bantay_bayan" && repeatRespondentCount !== null
+      ? repeatRespondentCount
+      : repeatRespondents.length;
 
   const categoryBreakdown = useMemo(() => {
     const map = new Map<string, number>();
@@ -328,7 +332,7 @@ export default function DashboardPage() {
           {
             code: "06",
             label: "Repeat Flags",
-            value: repeatRespondents.length,
+            value: repeatFlagCount,
             sub: "Auto-matched names",
             accent: "border-t-[#DC2626]",
           },

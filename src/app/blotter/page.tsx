@@ -36,6 +36,8 @@ function RegistryContent() {
   const [trackFilter, setTrackFilter] = useState<string>("ALL");
   const [zoneFilter, setZoneFilter] = useState<string>("ALL");
   const [jurisdictionFilter, setJurisdictionFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 15;
 
   const repeatMap = useMemo(() => {
     const clusters = computeRepeatRespondents(entries.filter((e) => e.status !== "Voided"));
@@ -90,12 +92,20 @@ function RegistryContent() {
     zoneFilter !== "ALL" ||
     jurisdictionFilter !== "ALL";
 
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedEntries = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filtered.slice(start, start + PAGE_SIZE);
+  }, [filtered, safePage]);
+
   const clearFilters = () => {
     setQuery("");
     setStatusFilter("ALL");
     setTrackFilter("ALL");
     setZoneFilter("ALL");
     setJurisdictionFilter("ALL");
+    setPage(1);
   };
 
   const handleExport = () => {
@@ -256,7 +266,7 @@ function RegistryContent() {
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-rule text-sm">
-              {filtered.map((entry, idx) => {
+              {pagedEntries.map((entry, idx) => {
                 const repeatCount = repeatMap.get(entry.id) ?? 0;
                 return (
                   <tr
@@ -365,6 +375,32 @@ function RegistryContent() {
             </tbody>
           </table>
         </div>
+        {totalPages > 1 && (
+          <div className="px-5 py-3 border-t border-brand-rule bg-brand-gray/40 flex items-center justify-between text-xs">
+            <span className="text-brand-muted tabular-nums">
+              Showing {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of{" "}
+              {filtered.length} records (Page {safePage} of {totalPages})
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safePage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="h-8 px-3 bg-white border border-brand-rule font-bold uppercase tracking-wider text-[11px] text-brand-navy hover:bg-brand-gray disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={safePage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="h-8 px-3 bg-white border border-brand-rule font-bold uppercase tracking-wider text-[11px] text-brand-navy hover:bg-brand-gray disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

@@ -1,40 +1,36 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useBiis } from "./BiisProvider";
 
 export const REFRESH_INTERVAL_MS = 60_000;
 
 /**
- * Dashboard data snapshot. Recomputed from the store every 60 seconds, or on demand.
- * A newly verified record appears at the next refresh without a page reload.
+ * Live dashboard snapshot backed by Neon Postgres via `refreshWorkspace`.
+ * Auto-refreshes every 60 seconds and on demand.
  */
 export function useDashboardSnapshot() {
-  const { verifiedEntries, pendingVerificationCount } = useBiis();
+  const { verifiedEntries, pendingVerificationCount, refreshWorkspace } = useBiis();
+  const [refreshedAt, setRefreshedAt] = useState<Date>(() => new Date());
 
-  const latest = useRef({ verifiedEntries, pendingVerificationCount });
-  latest.current = { verifiedEntries, pendingVerificationCount };
-
-  const [snapshot, setSnapshot] = useState(() => ({
-    entries: verifiedEntries,
-    pending: pendingVerificationCount,
-    refreshedAt: new Date(),
-  }));
-
-  const refresh = useCallback(() => {
-    setSnapshot({
-      entries: latest.current.verifiedEntries,
-      pending: latest.current.pendingVerificationCount,
-      refreshedAt: new Date(),
-    });
-  }, []);
+  const refresh = useCallback(async () => {
+    await refreshWorkspace();
+    setRefreshedAt(new Date());
+  }, [refreshWorkspace]);
 
   useEffect(() => {
-    const id = setInterval(refresh, REFRESH_INTERVAL_MS);
+    const id = setInterval(() => {
+      void refresh();
+    }, REFRESH_INTERVAL_MS);
     return () => clearInterval(id);
   }, [refresh]);
 
-  return { ...snapshot, refresh };
+  return {
+    entries: verifiedEntries,
+    pending: pendingVerificationCount,
+    refreshedAt,
+    refresh,
+  };
 }
 
 export function formatClock(date: Date): string {

@@ -576,8 +576,8 @@ export default function BlotterDetailPage() {
                 <ShieldAlert className="w-4 h-4 text-[#DC2626]" />
               </div>
               <p className="text-xs text-brand-muted">
-                {relatedMatches.length} other blotter entry
-                {relatedMatches.length > 1 ? " entries" : ""} matched respondent{" "}
+                {relatedMatches.length} other blotter{" "}
+                {relatedMatches.length === 1 ? "entry" : "entries"} matched respondent{" "}
                 <strong className="text-brand-navy">{entry.respondentName}</strong>:
               </p>
               <div className="divide-y divide-brand-rule">

@@ -82,7 +82,11 @@ export default function EncodeBlotterPage() {
 
   // Exact 1:1 fields matching Barangay Malamig Physical Blotter Form
   const [dateFiled, setDateFiled] = useState(today);
-  const [logbookRef, setLogbookRef] = useState(`Book 2, p. ${entries.length - 29}`);
+  const [logbookRef, setLogbookRef] = useState(
+    `Book 2, p. ${Math.max(1, entries.length + 1)}`
+  );
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [complainantName, setComplainantName] = useState("");
   const [age, setAge] = useState("");
   const [sex, setSex] = useState("Female");
@@ -384,6 +388,9 @@ export default function EncodeBlotterPage() {
   };
 
   const handleConfirmSave = async () => {
+    if (saving) return;
+    setSaving(true);
+    setSaveError(null);
     const created = await addEntry({
       logbookRef,
       dateFiled,
@@ -421,10 +428,13 @@ export default function EncodeBlotterPage() {
       scanObjectKey,
       verificationStatus: verificationForSave,
     });
-    setShowReviewModal(false);
-    if (created) {
-      router.push(`/blotter/${created.id}`);
+    if (!created) {
+      setSaveError("Could not save blotter record. Verify your connection and permissions, then retry.");
+      setSaving(false);
+      return;
     }
+    setShowReviewModal(false);
+    router.push(`/blotter/${created.id}`);
   };
 
   return (
@@ -605,10 +615,10 @@ export default function EncodeBlotterPage() {
                     Upload a Photo of the Handwritten Blotter Form
                   </p>
                   <p className="text-xs text-brand-muted leading-relaxed">
-                    OCR/HTR engine: locally hosted (preferred). Cloud OCR only under written data-processing terms. Extraction is simulated in this prototype.
+                    Uploaded scans are stored privately in Neon Object Storage and can be pre-filled via Neon AI OCR with mandatory staff verification.
                   </p>
                   <p className="tabular-nums text-[10px] text-brand-muted pt-2">
-                    Click &quot;Preview OCR Extraction (simulated)&quot; above to test the verification &amp; auto-flag workflow now.
+                    Upload a scan to run &quot;Extract with Neon AI OCR&quot;, or click &quot;Sample OCR Fill&quot; above to test the verification workflow.
                   </p>
                 </div>
               )}
@@ -1314,20 +1324,28 @@ export default function EncodeBlotterPage() {
               </div>
             </div>
 
+            {saveError && (
+              <div className="px-6 py-2.5 bg-[#FEF2F2] border-t border-[#DC2626] text-xs text-[#991B1B]">
+                {saveError}
+              </div>
+            )}
+
             <div className="px-6 py-4 border-t border-brand-rule bg-brand-gray flex items-center justify-end gap-2">
               <button
                 type="button"
+                disabled={saving}
                 onClick={() => setShowReviewModal(false)}
-                className="h-9 px-4 bg-white border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted"
+                className="h-9 px-4 bg-white border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted disabled:opacity-50"
               >
                 Back to Edit
               </button>
               <button
                 type="button"
+                disabled={saving}
                 onClick={handleConfirmSave}
-                className="h-9 px-5 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider transition-colors"
+                className="h-9 px-5 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-60"
               >
-                Save Official Record
+                {saving ? "Saving..." : "Save Official Record"}
               </button>
             </div>
           </div>

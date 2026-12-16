@@ -12,6 +12,7 @@ import { fetchAllBlotterEntries, getNextEntryNumberFromDb } from "./blotter-mapp
 import { uploadBlotterScan } from "./storage";
 import { extractBlotterWithNeonAi } from "./ocr";
 import { buildMaskedBlotterCsv } from "./csv";
+import { computeRepeatRespondents } from "@/lib/fuzzy-match";
 import { allowedStatusChanges, can, canViewCase } from "@/lib/permissions";
 import { COMPLAINT_CATEGORIES, getZoneCoords, MALAMIG_ZONES } from "@/lib/malamig-zones";
 import { addressesNeedReview } from "@/lib/address";
@@ -174,6 +175,10 @@ export const app = new Elysia({ prefix: "/api" })
         : Promise.resolve([]),
     ]);
 
+    const repeatRespondentCount = computeRepeatRespondents(
+      rawEntries.filter((e) => e.verificationStatus === "Verified" && e.status !== "Voided")
+    ).length;
+
     const entries =
       profile.role === "bantay_bayan" ? redactForBantayBayan(rawEntries) : rawEntries;
 
@@ -191,6 +196,7 @@ export const app = new Elysia({ prefix: "/api" })
       ok: true,
       user: profile,
       entries,
+      repeatRespondentCount,
       settings,
       auditLogs,
       staff: staffRows.map(serializeStaffProfile),

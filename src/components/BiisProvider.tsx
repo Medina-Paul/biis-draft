@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
 import type {
@@ -108,6 +108,7 @@ interface BiisContextValue {
   entries: BlotterEntry[];
   verifiedEntries: BlotterEntry[];
   pendingVerificationCount: number;
+  repeatRespondentCount: number | null;
   auditLogs: AuditLogEntry[];
   settings: SystemSettings;
   staff: StaffProfile[];
@@ -159,26 +160,30 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
 
   const [currentUser, setCurrentUser] = useState<StaffProfile | null>(null);
   const [entries, setEntries] = useState<BlotterEntry[]>([]);
+  const [repeatRespondentCount, setRepeatRespondentCount] = useState<number | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [hydrated, setHydrated] = useState(false);
 
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+  const loadedOnceRef = useRef(false);
+
   const loadBootstrap = useCallback(async () => {
-    if (isPublicAuthRoute) {
-      setHydrated(true);
-      return;
-    }
     try {
       const res = await fetch("/api/bootstrap", { cache: "no-store" });
       if (res.status === 401 || res.status === 403) {
-        window.location.href = `/login?redirectTo=${encodeURIComponent(pathname || "/")}`;
+        window.location.href = `/login?redirectTo=${encodeURIComponent(pathnameRef.current || "/")}`;
         return;
       }
       const data = await res.json();
       if (data.ok) {
         setCurrentUser(data.user);
         setEntries(data.entries ?? []);
+        setRepeatRespondentCount(
+          typeof data.repeatRespondentCount === "number" ? data.repeatRespondentCount : null
+        );
         setSettings(data.settings ?? DEFAULT_SETTINGS);
         setAuditLogs(data.auditLogs ?? []);
         setStaff(data.staff ?? []);
@@ -188,11 +193,18 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
     } finally {
       setHydrated(true);
     }
-  }, [isPublicAuthRoute, pathname]);
+  }, []);
 
   useEffect(() => {
+    if (isPublicAuthRoute) {
+      loadedOnceRef.current = false;
+      setHydrated(true);
+      return;
+    }
+    if (loadedOnceRef.current) return;
+    loadedOnceRef.current = true;
     loadBootstrap();
-  }, [loadBootstrap]);
+  }, [isPublicAuthRoute, loadBootstrap]);
 
   const activeRole: UserRole = currentUser?.role ?? "bantay_bayan";
 
@@ -476,6 +488,7 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
         entries,
         verifiedEntries,
         pendingVerificationCount,
+        repeatRespondentCount,
         auditLogs,
         settings,
         staff,

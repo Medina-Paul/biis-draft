@@ -71,6 +71,8 @@ export default function AdminAuditPage() {
   const [actionFilter, setActionFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [auditSearch, setAuditSearch] = useState("");
+  const [auditPage, setAuditPage] = useState(1);
+  const AUDIT_PAGE_SIZE = 20;
 
   // Staff provisioning form state
   const [newFullName, setNewFullName] = useState("");
@@ -124,6 +126,13 @@ export default function AdminAuditPage() {
     });
   }, [auditLogs, actionFilter, roleFilter, auditSearch]);
 
+  const auditTotalPages = Math.max(1, Math.ceil(filteredLogs.length / AUDIT_PAGE_SIZE));
+  const safeAuditPage = Math.min(auditPage, auditTotalPages);
+  const pagedLogs = useMemo(() => {
+    const start = (safeAuditPage - 1) * AUDIT_PAGE_SIZE;
+    return filteredLogs.slice(start, start + AUDIT_PAGE_SIZE);
+  }, [filteredLogs, safeAuditPage]);
+
   const lastBackupLabel = new Date(settings.lastBackupAt).toLocaleString("en-PH", {
     year: "numeric",
     month: "short",
@@ -175,9 +184,9 @@ export default function AdminAuditPage() {
 
           <form
             onSubmit={handleCreateStaff}
-            className="grid grid-cols-1 md:grid-cols-12 gap-3 p-4 bg-brand-gray/60 border border-brand-rule"
+            className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-12 gap-3 p-4 bg-brand-gray/60 border border-brand-rule"
           >
-            <div className="md:col-span-3">
+            <div className="xl:col-span-3 min-w-0">
               <label htmlFor="staff-name" className="swiss-label block mb-1">
                 Full Name
               </label>
@@ -191,7 +200,7 @@ export default function AdminAuditPage() {
                 className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
               />
             </div>
-            <div className="md:col-span-3">
+            <div className="xl:col-span-3 min-w-0">
               <label htmlFor="staff-email" className="swiss-label block mb-1">
                 Official Email
               </label>
@@ -205,7 +214,7 @@ export default function AdminAuditPage() {
                 className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
               />
             </div>
-            <div className="md:col-span-2">
+            <div className="xl:col-span-2 min-w-0">
               <label htmlFor="staff-password" className="swiss-label block mb-1">
                 Initial Password
               </label>
@@ -220,7 +229,7 @@ export default function AdminAuditPage() {
                 className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
               />
             </div>
-            <div className="md:col-span-2">
+            <div className="xl:col-span-3 min-w-0">
               <label htmlFor="staff-role" className="swiss-label block mb-1">
                 Role
               </label>
@@ -237,21 +246,21 @@ export default function AdminAuditPage() {
                 ))}
               </select>
             </div>
-            <div className="md:col-span-2 flex items-end">
+            <div className="sm:col-span-2 xl:col-span-1 flex items-end">
               <button
                 type="submit"
                 disabled={staffSaving}
-                className="w-full h-9 px-3 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                className="w-full h-9 px-2.5 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 disabled:opacity-60 whitespace-nowrap"
               >
-                <UserPlus className="w-3.5 h-3.5" />
-                {staffSaving ? "Adding..." : "Add Staff"}
+                <UserPlus className="w-3.5 h-3.5 shrink-0" />
+                {staffSaving ? "..." : "Add"}
               </button>
             </div>
             {staffError && (
-              <p className="md:col-span-12 text-xs text-[#DC2626] font-medium">{staffError}</p>
+              <p className="sm:col-span-2 xl:col-span-12 text-xs text-[#DC2626] font-medium">{staffError}</p>
             )}
             {staffSuccess && (
-              <p className="md:col-span-12 text-xs text-[#15803D] font-medium">{staffSuccess}</p>
+              <p className="sm:col-span-2 xl:col-span-12 text-xs text-[#15803D] font-medium">{staffSuccess}</p>
             )}
           </form>
 
@@ -457,7 +466,7 @@ export default function AdminAuditPage() {
                   <span className="text-sm font-bold text-brand-navy">{item.control}</span>
                   <span
                     className={`shrink-0 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
-                      item.status === "ACTIVE"
+                      item.status.startsWith("ACTIVE")
                         ? "bg-[#ECFDF3] text-[#166534] border-[#16A34A]"
                         : item.status === "SIMULATED"
                         ? "bg-brand-gray text-brand-navy border-brand-royal"
@@ -682,7 +691,7 @@ export default function AdminAuditPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-brand-rule">
-              {filteredLogs.map((log, idx) => (
+              {pagedLogs.map((log, idx) => (
                 <tr key={log.id} className={idx % 2 === 1 ? "bg-brand-gray/50" : "bg-white"}>
                   <td className="py-2.5 px-3 tabular-nums text-[11px] text-brand-muted whitespace-nowrap tabular-nums">
                     {log.timestamp.replace("T", " ").slice(0, 19)}
@@ -707,6 +716,31 @@ export default function AdminAuditPage() {
             </tbody>
           </table>
         </div>
+        {auditTotalPages > 1 && (
+          <div className="px-6 py-3 border-t border-brand-rule bg-brand-gray/40 flex items-center justify-between text-xs">
+            <span className="text-brand-muted tabular-nums">
+              Page {safeAuditPage} of {auditTotalPages} ({filteredLogs.length} events)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safeAuditPage <= 1}
+                onClick={() => setAuditPage((p) => Math.max(1, p - 1))}
+                className="h-8 px-3 bg-white border border-brand-rule font-bold uppercase tracking-wider text-[11px] text-brand-navy hover:bg-brand-gray disabled:opacity-40"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={safeAuditPage >= auditTotalPages}
+                onClick={() => setAuditPage((p) => Math.min(auditTotalPages, p + 1))}
+                className="h-8 px-3 bg-white border border-brand-rule font-bold uppercase tracking-wider text-[11px] text-brand-navy hover:bg-brand-gray disabled:opacity-40"
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </section>
     </div>
   );

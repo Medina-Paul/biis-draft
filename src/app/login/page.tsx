@@ -107,8 +107,22 @@ function LoginForm() {
       }).catch(() => {});
 
       window.location.href = redirectTo;
-    } catch {
-      setError("Unable to sign in right now. Please try again.");
+    } catch (err) {
+      fetch("/api/auth-events", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ event: "LOGIN_FAILED", email: cleanEmail }),
+      }).catch(() => {});
+
+      const msg =
+        err && typeof err === "object" && "message" in err && typeof err.message === "string"
+          ? err.message
+          : "";
+      setError(
+        msg && !/failed to fetch/i.test(msg)
+          ? msg
+          : "Invalid email or password. Please verify your credentials."
+      );
       setSubmitting(false);
     }
   };
@@ -169,13 +183,15 @@ function LoginForm() {
           <div className="space-y-1.5">
             <span className="swiss-label text-brand-royal flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
-              Role-Based Staff Authentication
+              {forgotMode ? "Account Recovery" : "Role-Based Staff Authentication"}
             </span>
             <h2 className="font-display text-2xl font-bold text-brand-navy">
-              Sign in to BIIS
+              {forgotMode ? "Reset BIIS Password" : "Sign in to BIIS"}
             </h2>
             <p className="text-xs text-brand-muted leading-relaxed">
-              Use your Barangay Malamig staff credentials provisioned by the Barangay Captain.
+              {forgotMode
+                ? "Enter your official Barangay Malamig email to receive a password reset link."
+                : "Use your Barangay Malamig staff credentials provisioned by the Barangay Captain."}
             </p>
           </div>
 

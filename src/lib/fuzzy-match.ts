@@ -25,7 +25,7 @@ function getTrigrams(text: string): Set<string> {
 export function nameSimilarity(query: string, candidate: string): number {
   const q = normalizeText(query);
   const c = normalizeText(candidate);
-  if (!q || !c || q.length < 3 || c === "unknown") return 0;
+  if (!q || !c || q.length < 3 || c === "unknown" || c === "[redacted]" || q === "[redacted]") return 0;
 
   // Compact comparison catches spacing differences like "Dela Cruz" vs "De La Cruz"
   const qCompact = q.replace(/\s+/g, "");
@@ -102,7 +102,8 @@ export function computeRepeatRespondents(entries: BlotterEntry[]): RepeatRespond
   const clusters: RepeatRespondentSummary[] = [];
 
   for (const entry of entries) {
-    if (entry.isUnidentified || !entry.respondentName.trim()) continue;
+    const cleanName = entry.respondentName.trim();
+    if (entry.isUnidentified || !cleanName || cleanName.toUpperCase() === "[REDACTED]") continue;
 
     const existing = clusters.find((cluster) =>
       nameSimilarity(entry.respondentName, cluster.canonicalName) >= 0.55

@@ -228,18 +228,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             Signed In
           </span>
           <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-white/10 text-white border border-white/20 tabular-nums">
-            {ROLE_META[activeRole].short}
+            {currentUser ? ROLE_META[activeRole].short : "..."}
           </span>
         </div>
         <div>
           <p className="text-xs font-bold text-white leading-snug truncate">
-            {currentUser?.fullName ?? ROLE_META[activeRole].actorName}
+            {currentUser ? currentUser.fullName : "Loading session..."}
           </p>
           <p className="text-[11px] text-white/75 leading-snug truncate">
             {currentUser?.email ?? ""}
           </p>
           <p className="text-[10px] text-brand-gold/90 mt-0.5">
-            {ROLE_META[activeRole].label}
+            {currentUser ? ROLE_META[activeRole].label : "Verifying role..."}
           </p>
         </div>
         <div className="grid grid-cols-2 gap-1.5">
@@ -349,9 +349,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {clock || "Mandaluyong, PH"}
             </span>
             <span className="hidden sm:inline-flex items-center px-2 py-1 text-[10px] font-bold uppercase tracking-wider bg-brand-gray text-brand-navy border border-brand-rule tabular-nums">
-              {ROLE_META[activeRole].short}
+              {hydrated && currentUser ? ROLE_META[activeRole].short : "..."}
             </span>
-            {pathname !== "/blotter/new" && can(activeRole, "encode") && (
+            {hydrated && currentUser && pathname !== "/blotter/new" && can(activeRole, "encode") && (
               <Link
                 href="/blotter/new"
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors"
