@@ -183,7 +183,7 @@ export default function BlotterDetailPage() {
         ).map((z) => z.name)
       : null;
 
-  const handleCorrect = (e: React.FormEvent) => {
+  const handleCorrect = async (e: React.FormEvent) => {
     e.preventDefault();
     setCorrError(null);
     if (!corrValue.trim()) {
@@ -194,7 +194,7 @@ export default function BlotterDetailPage() {
       setCorrError("A written reason is required for every correction.");
       return;
     }
-    const applied = correctEntry(entry.id, corrField, corrValue, corrReason);
+    const applied = await correctEntry(entry.id, corrField, corrValue, corrReason);
     if (!applied) {
       setCorrError("Correction not applied. The value is unchanged or not allowed.");
       return;

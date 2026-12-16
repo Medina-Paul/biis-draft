@@ -18,7 +18,6 @@ import { formatClock, useDashboardSnapshot } from "@/components/useDashboardSnap
 import { useAuditOnPrint } from "@/components/useAuditOnPrint";
 import { StatusBadge, TrackBadge } from "@/components/StatusBadge";
 import { computeRepeatRespondents } from "@/lib/fuzzy-match";
-import { downloadBlotterCsv } from "@/lib/export-csv";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
 import { can } from "@/lib/permissions";
 import {
@@ -153,14 +152,9 @@ export default function DashboardPage() {
 
   const handleExportMonthly = () => {
     if (!canExport) return;
-    const label = selectedMonth === "ALL" ? "all-records" : selectedMonth;
-    const filename = `BIIS-Malamig-Summary-${label}.csv`;
-    downloadBlotterCsv(scopedEntries, filename);
-    recordAudit(
-      "EXPORT_CSV",
-      `summary-${label}`,
-      `Exported ${scopedEntries.length} verified blotter rows to ${filename}. Contact numbers, addresses and ages masked.`
-    );
+    const params = new URLSearchParams({ verifiedOnly: "true" });
+    if (selectedMonth !== "ALL") params.set("month", selectedMonth);
+    window.location.href = `/api/export/csv?${params.toString()}`;
   };
 
   const monthLabel = selectedMonth === "ALL" ? "All months" : formatMonthLabel(selectedMonth);

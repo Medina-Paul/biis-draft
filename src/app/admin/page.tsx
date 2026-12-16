@@ -5,9 +5,10 @@ import {
   Check,
   Database,
   Lock,
-  RotateCcw,
   ShieldCheck,
   Sliders,
+  UserPlus,
+  Users,
   X,
 } from "lucide-react";
 import { READINESS_LABELS, ROLE_META, useBiis } from "@/components/BiisProvider";
@@ -31,24 +32,24 @@ const PERMISSION_ROWS: { capability: string; cap: Capability }[] = [
 
 const PRIVACY_CONTROLS: { control: string; status: string; note: string }[] = [
   {
-    control: "Encryption at rest",
-    status: "PLANNED · Phase 4",
-    note: "Not active in this prototype. Records sit unencrypted in browser storage.",
+    control: "Database & encryption in transit",
+    status: "ACTIVE · Neon Postgres",
+    note: "Records, staff profiles, and audit logs persist in Lakebase Postgres over TLS.",
   },
   {
-    control: "Access controls",
-    status: "SIMULATED",
-    note: "Role rules are enforced in the UI only. Production needs authenticated accounts and server-side checks.",
+    control: "Access controls (RBAC)",
+    status: "ACTIVE · Server-Enforced",
+    note: "Neon Auth HTTP-only sessions + Elysia server-side capability checks on every route.",
   },
   {
     control: "Audit logging",
     status: "ACTIVE",
-    note: "Create, verify, reveal, export, void, access-denied and setting changes are logged.",
+    note: "Sign-in/out, create, verify, reveal, export, void, access-denied, staff and setting changes are logged.",
   },
   {
     control: "Retention and backup",
-    status: "PLANNED",
-    note: "Retention periods and backup procedures are not implemented yet.",
+    status: "ACTIVE · Neon Branching",
+    note: "Point-in-time restore and branching supported via Neon Lakebase Postgres.",
   },
 ];
 
@@ -58,17 +59,50 @@ export default function AdminAuditPage() {
     toggleSetting,
     auditLogs,
     activeRole,
-    setActiveRole,
-    resetDemoData,
+    currentUser,
+    staff,
+    createStaff,
+    updateStaff,
     entries,
     setReadiness,
-    runBackup,
+    refreshWorkspace,
   } = useBiis();
 
   const [actionFilter, setActionFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("ALL");
   const [auditSearch, setAuditSearch] = useState("");
-  const [showResetConfirm, setShowResetConfirm] = useState(false);
+
+  // Staff provisioning form state
+  const [newFullName, setNewFullName] = useState("");
+  const [newEmail, setNewEmail] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [newRole, setNewRole] = useState<UserRole>("desk_officer");
+  const [staffSaving, setStaffSaving] = useState(false);
+  const [staffError, setStaffError] = useState<string | null>(null);
+  const [staffSuccess, setStaffSuccess] = useState<string | null>(null);
+
+  const handleCreateStaff = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setStaffError(null);
+    setStaffSuccess(null);
+    setStaffSaving(true);
+    const res = await createStaff({
+      fullName: newFullName,
+      email: newEmail,
+      password: newPassword,
+      role: newRole,
+    });
+    setStaffSaving(false);
+    if (!res.ok) {
+      setStaffError(res.error ?? "Failed to create staff account.");
+      return;
+    }
+    setStaffSuccess(`Provisioned ${newFullName} (${newEmail}) as ${ROLE_META[newRole].label}.`);
+    setNewFullName("");
+    setNewEmail("");
+    setNewPassword("");
+    setNewRole("desk_officer");
+  };
 
   const auditActions = useMemo(
     () => Array.from(new Set(auditLogs.map((l) => l.action))).sort(),
@@ -116,19 +150,194 @@ export default function AdminAuditPage() {
             Administration & RA 10173 Audit Trail
           </h1>
           <p className="text-xs text-brand-muted mt-1 max-w-2xl">
-            Manage optional Barangay Malamig feature toggles, review role-based permission boundaries (Better Auth target), and inspect system audit logs.
+            Manage Barangay Malamig staff accounts, role-based permissions (Neon Auth + Elysia RBAC), optional module toggles, and the RA 10173 audit trail.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setShowResetConfirm(true)}
-          className="h-9 px-3.5 bg-white hover:bg-brand-gray border border-brand-rule text-xs tabular-nums font-bold uppercase tracking-wider text-brand-muted hover:text-brand-navy inline-flex items-center gap-1.5 shrink-0"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          Reset Dummy Seed ({entries.length})
-        </button>
+        <span className="h-9 px-3.5 bg-brand-gray border border-brand-rule text-xs tabular-nums font-bold uppercase tracking-wider text-brand-navy inline-flex items-center gap-1.5 shrink-0">
+          <Database className="w-3.5 h-3.5 text-brand-royal" />
+          {entries.length} Records · {staff.length} Staff
+        </span>
       </section>
+
+      {/* Captain-Only Staff Account Management */}
+      {isCaptain && (
+        <section className="swiss-grid-card p-6 space-y-5 border-t-4 border-t-brand-navy">
+          <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
+            <div>
+              <span className="swiss-label text-brand-royal">Neon Auth + Staff Profiles</span>
+              <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
+                Staff Accounts &amp; Role Assignment
+              </h2>
+            </div>
+            <Users className="w-4 h-4 text-brand-navy" />
+          </div>
+
+          <form
+            onSubmit={handleCreateStaff}
+            className="grid grid-cols-1 md:grid-cols-12 gap-3 p-4 bg-brand-gray/60 border border-brand-rule"
+          >
+            <div className="md:col-span-3">
+              <label htmlFor="staff-name" className="swiss-label block mb-1">
+                Full Name
+              </label>
+              <input
+                id="staff-name"
+                type="text"
+                required
+                value={newFullName}
+                onChange={(e) => setNewFullName(e.target.value)}
+                placeholder="e.g. Desk Officer J. Cruz"
+                className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
+              />
+            </div>
+            <div className="md:col-span-3">
+              <label htmlFor="staff-email" className="swiss-label block mb-1">
+                Official Email
+              </label>
+              <input
+                id="staff-email"
+                type="email"
+                required
+                value={newEmail}
+                onChange={(e) => setNewEmail(e.target.value)}
+                placeholder="j.cruz@malamig.gov.ph"
+                className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="staff-password" className="swiss-label block mb-1">
+                Initial Password
+              </label>
+              <input
+                id="staff-password"
+                type="password"
+                required
+                minLength={8}
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                placeholder="Min. 8 chars"
+                className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
+              />
+            </div>
+            <div className="md:col-span-2">
+              <label htmlFor="staff-role" className="swiss-label block mb-1">
+                Role
+              </label>
+              <select
+                id="staff-role"
+                value={newRole}
+                onChange={(e) => setNewRole(e.target.value as UserRole)}
+                className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs"
+              >
+                {(Object.keys(ROLE_META) as UserRole[]).map((role) => (
+                  <option key={role} value={role}>
+                    {ROLE_META[role].label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="md:col-span-2 flex items-end">
+              <button
+                type="submit"
+                disabled={staffSaving}
+                className="w-full h-9 px-3 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+              >
+                <UserPlus className="w-3.5 h-3.5" />
+                {staffSaving ? "Adding..." : "Add Staff"}
+              </button>
+            </div>
+            {staffError && (
+              <p className="md:col-span-12 text-xs text-[#DC2626] font-medium">{staffError}</p>
+            )}
+            {staffSuccess && (
+              <p className="md:col-span-12 text-xs text-[#15803D] font-medium">{staffSuccess}</p>
+            )}
+          </form>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-brand-navy text-white uppercase tracking-wider text-[11px]">
+                  <th className="py-2.5 px-3">Staff Member</th>
+                  <th className="py-2.5 px-3">Email</th>
+                  <th className="py-2.5 px-3">Assigned Role</th>
+                  <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-brand-rule">
+                {staff.map((member) => {
+                  const isSelf = member.userId === currentUser?.userId;
+                  return (
+                    <tr key={member.userId} className="bg-white">
+                      <td className="py-2.5 px-3 font-semibold text-brand-navy">
+                        {member.fullName}
+                        {isSelf && (
+                          <span className="ml-1.5 text-[10px] uppercase px-1.5 py-0.5 bg-brand-gray border border-brand-rule text-brand-muted">
+                            You
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-brand-muted tabular-nums">
+                        {member.email}
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <select
+                          aria-label={`Role for ${member.fullName}`}
+                          value={member.role}
+                          disabled={isSelf}
+                          onChange={async (e) => {
+                            setStaffError(null);
+                            const r = await updateStaff(member.userId, {
+                              role: e.target.value as UserRole,
+                            });
+                            if (!r.ok) setStaffError(r.error ?? "Could not update role.");
+                          }}
+                          className="h-8 px-2 bg-white border border-brand-rule text-xs disabled:opacity-60"
+                        >
+                          {(Object.keys(ROLE_META) as UserRole[]).map((role) => (
+                            <option key={role} value={role}>
+                              {ROLE_META[role].label}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <span
+                          className={`inline-flex px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider border ${
+                            member.isActive
+                              ? "bg-[#F0FDF4] text-[#15803D] border-[#16A34A]"
+                              : "bg-[#FEF2F2] text-[#991B1B] border-[#DC2626]"
+                          }`}
+                        >
+                          {member.isActive ? "Active" : "Deactivated"}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3 text-right">
+                        <button
+                          type="button"
+                          disabled={isSelf}
+                          onClick={async () => {
+                            setStaffError(null);
+                            const r = await updateStaff(member.userId, {
+                              isActive: !member.isActive,
+                            });
+                            if (!r.ok) setStaffError(r.error ?? "Could not update account status.");
+                          }}
+                          className="h-8 px-3 border border-brand-rule text-[11px] font-bold uppercase tracking-wider text-brand-navy hover:bg-brand-gray disabled:opacity-40"
+                        >
+                          {member.isActive ? "Deactivate" : "Reactivate"}
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Feature Toggles + RA 10173 Safeguard Card */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -144,18 +353,9 @@ export default function AdminAuditPage() {
           </div>
 
           {!isCaptain && (
-            <div className="p-3 bg-[#FEF6E7] border border-[#D97706] text-xs text-[#92400E] flex items-center justify-between gap-2">
-              <span>
-                You are previewing as <strong>{ROLE_META[activeRole].label}</strong>. Switch to{" "}
-                <strong>Barangay Captain / Admin</strong> to modify toggles.
-              </span>
-              <button
-                type="button"
-                onClick={() => setActiveRole("captain")}
-                className="px-2.5 py-1 bg-brand-navy text-white tabular-nums text-[10px] font-bold uppercase shrink-0"
-              >
-                Switch to Captain
-              </button>
+            <div className="p-3 bg-[#FEF6E7] border border-[#D97706] text-xs text-[#92400E]">
+              Signed in as <strong>{ROLE_META[activeRole].label}</strong>. Only the{" "}
+              <strong>Barangay Captain / Admin</strong> may modify system toggles.
             </div>
           )}
 
@@ -315,48 +515,53 @@ export default function AdminAuditPage() {
         </div>
       </section>
 
-      {/* Backup and recovery (simulated) */}
+      {/* Backup and recovery (Neon Postgres Snapshot) */}
       <section className="swiss-grid-card p-6 border-t-4 border-t-brand-royal space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pb-3 border-b border-brand-rule">
           <div>
-            <span className="swiss-label text-brand-royal">Simulated</span>
+            <span className="swiss-label text-brand-royal">Neon Postgres Snapshot</span>
             <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-              Backup & Recovery
+              Backup &amp; Recovery
             </h2>
           </div>
           <button
             type="button"
-            onClick={runBackup}
+            onClick={() => {
+              window.location.href = "/api/backup/snapshot";
+              window.setTimeout(() => {
+                refreshWorkspace();
+              }, 1200);
+            }}
             disabled={!isCaptain}
             className="h-9 px-4 bg-brand-royal hover:bg-brand-navy disabled:opacity-50 text-white text-xs font-bold uppercase tracking-wider transition-colors"
           >
-            Run backup (simulated)
+            Download Neon Snapshot (JSON)
           </button>
         </div>
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
           <div>
-            <dt className="swiss-label">Last backup (mock)</dt>
+            <dt className="swiss-label">Last recorded backup</dt>
             <dd className="mt-1 font-bold text-brand-navy tabular-nums" role="status">
               {lastBackupLabel}
             </dd>
           </div>
           <div>
             <dt className="swiss-label">Recovery target</dt>
-            <dd className="mt-1 font-bold text-brand-navy">Full restoration within 2 hours</dd>
+            <dd className="mt-1 font-bold text-brand-navy">Full restoration within 2 hours (Neon PITR)</dd>
           </div>
         </dl>
         <p className="p-3 bg-[#FEF6E7] border border-[#D97706] text-xs font-semibold text-[#92400E]">
           If the system is unavailable for more than 4 hours, use the paper blotter process.
         </p>
         <p className="text-[11px] text-brand-muted">
-          Running a backup here only records an audit entry. No data is copied or sent anywhere.
+          Downloads a full Captain-only JSON snapshot of all blotters, staff profiles, settings, and audit logs from Neon Postgres and records a SNAPSHOT_EXPORT audit event.
         </p>
       </section>
 
       {/* RBAC Matrix */}
       <section className="swiss-grid-card overflow-hidden">
         <div className="px-6 py-4 border-b border-brand-rule">
-          <span className="swiss-label">Access Boundaries (Prepared for Better Auth)</span>
+          <span className="swiss-label">Access Boundaries (Enforced via Neon Auth + Elysia RBAC)</span>
           <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
             Role-Based Access Control Matrix
           </h2>
@@ -503,49 +708,6 @@ export default function AdminAuditPage() {
           </table>
         </div>
       </section>
-
-      {/* Reset confirmation (Captain only, audit-logged) */}
-      {showResetConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div
-            className="absolute inset-0 bg-black/55"
-            onClick={() => setShowResetConfirm(false)}
-          />
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reset-title"
-            className="relative bg-white w-full max-w-md border-t-4 border-t-[#DC2626] border border-brand-rule p-6 space-y-4 z-10"
-          >
-            <h3 id="reset-title" className="font-display text-base font-bold text-brand-navy">
-              Reset demo data?
-            </h3>
-            <p className="text-xs text-brand-muted leading-relaxed">
-              This restores the seeded dummy records and default settings. Records you encoded and any corrections will be removed. The audit trail is kept and this reset is logged.
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                autoFocus
-                onClick={() => setShowResetConfirm(false)}
-                className="h-9 px-4 bg-white border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  resetDemoData();
-                  setShowResetConfirm(false);
-                }}
-                className="h-9 px-4 bg-[#DC2626] hover:bg-[#991B1B] text-white text-xs font-bold uppercase tracking-wider"
-              >
-                Reset demo data
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

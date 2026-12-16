@@ -15,7 +15,6 @@ import { useBiis } from "@/components/BiisProvider";
 import { StatusBadge, TrackBadge, VerificationBadge } from "@/components/StatusBadge";
 import { computeRepeatRespondents, nameSimilarity } from "@/lib/fuzzy-match";
 import { MALAMIG_ZONES } from "@/lib/malamig-zones";
-import { downloadBlotterCsv } from "@/lib/export-csv";
 import { can, canViewCase } from "@/lib/permissions";
 import { maskEntryAddress } from "@/lib/privacy";
 import type { CaseStatus, TriageTrack } from "@/lib/types";
@@ -24,7 +23,7 @@ function RegistryContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
 
-  const { entries: allEntries, activeRole, recordAudit } = useBiis();
+  const { entries: allEntries, activeRole, refreshWorkspace } = useBiis();
   // Lupon Secretary only sees Under Mediation, Settled and CFA Issued cases.
   const entries = useMemo(
     () => allEntries.filter((e) => canViewCase(activeRole, e.status)),
@@ -101,13 +100,16 @@ function RegistryContent() {
 
   const handleExport = () => {
     if (!canExport) return;
-    const filename = "BIIS-Malamig-Filtered-Registry.csv";
-    downloadBlotterCsv(filtered, filename);
-    recordAudit(
-      "EXPORT_CSV",
-      "blotter-registry",
-      `Exported ${filtered.length} filtered blotter rows to ${filename}. Contact numbers, addresses and ages masked.`
-    );
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (statusFilter !== "ALL") params.set("status", statusFilter);
+    if (trackFilter !== "ALL") params.set("track", trackFilter);
+    if (zoneFilter !== "ALL") params.set("zone", zoneFilter);
+    if (jurisdictionFilter !== "ALL") params.set("jurisdiction", jurisdictionFilter);
+    window.location.href = `/api/export/csv?${params.toString()}`;
+    window.setTimeout(() => {
+      refreshWorkspace();
+    }, 1000);
   };
 
   const statuses: CaseStatus[] = (

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { Inter, Montserrat } from "next/font/google";
 import "./globals.css";
-import { loadSeedBlotterEntries } from "@/lib/seed-loader";
 import { BiisProvider } from "@/components/BiisProvider";
 import { AppShell } from "@/components/AppShell";
 
@@ -29,12 +28,10 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const seedEntries = loadSeedBlotterEntries();
-
   return (
     <html lang="en" className={`${inter.variable} ${montserrat.variable}`}>
       <body className="font-sans antialiased">
-        <BiisProvider initialEntries={seedEntries}>
+        <BiisProvider>
           <AppShell>{children}</AppShell>
         </BiisProvider>
       </body>

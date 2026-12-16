@@ -38,7 +38,7 @@ export function AccessRestricted({
       className="swiss-grid-card p-10 max-w-2xl mx-auto text-center space-y-4 border-t-4 border-t-[#DC2626]"
     >
       <ShieldAlert className="w-8 h-8 text-[#DC2626] mx-auto" />
-      <span className="swiss-label block">Simulated server-side access control</span>
+      <span className="swiss-label block">Role-based access control</span>
       <h1 className="font-display text-xl font-bold text-brand-navy">
         Access restricted for your role
       </h1>

@@ -15,12 +15,16 @@ import {
   Phone,
   Lock,
   Plus,
+  LogOut,
+  UserCheck,
+  KeyRound,
 } from "lucide-react";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
 import { ROLE_META, useBiis } from "./BiisProvider";
 import { AccessRestricted } from "./AccessRestricted";
+import { IdleSessionGuard } from "./IdleSessionGuard";
+import { authClient } from "@/lib/auth/client";
 import { can, routeCapability, type Capability } from "@/lib/permissions";
-import type { UserRole } from "@/lib/types";
 
 interface NavItem {
   index: string;
@@ -51,8 +55,49 @@ function getPageMeta(pathname: string) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const { settings, activeRole, setActiveRole, hydrated } = useBiis();
+  const { settings, activeRole, currentUser, signOut, recordAudit, hydrated } = useBiis();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [showChangePw, setShowChangePw] = useState(false);
+  const [curPw, setCurPw] = useState("");
+  const [nextPw, setNextPw] = useState("");
+  const [pwSaving, setPwSaving] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const [pwDone, setPwDone] = useState(false);
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPwError(null);
+    setPwDone(false);
+    if (nextPw.length < 8) {
+      setPwError("New password must be at least 8 characters.");
+      return;
+    }
+    setPwSaving(true);
+    try {
+      const res = await authClient.changePassword({
+        currentPassword: curPw,
+        newPassword: nextPw,
+        revokeOtherSessions: true,
+      });
+      if (res.error) {
+        setPwError(res.error.message || "Current password is incorrect.");
+      } else {
+        recordAudit(
+          "PASSWORD_CHANGED",
+          currentUser?.email ?? "account",
+          "Staff member changed their own password and revoked other sessions."
+        );
+        setPwDone(true);
+        setCurPw("");
+        setNextPw("");
+      }
+    } catch {
+      setPwError("Unable to update password right now.");
+    } finally {
+      setPwSaving(false);
+    }
+  };
 
   const requiredCapability = routeCapability(pathname);
   const routeAllowed = !requiredCapability || can(activeRole, requiredCapability);
@@ -175,32 +220,54 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
-      {/* UI Role Preview Switcher (Pre-Auth) */}
-      <div className="px-4 py-3.5 border-t border-white/15 bg-white/5">
-        <label
-          htmlFor="role-preview-select"
-          className="block text-[10px] uppercase tracking-[0.15em] text-brand-gold mb-1.5"
-        >
-          Role View (UI Preview)
-        </label>
-        <select
-          id="role-preview-select"
-          value={activeRole}
-          onChange={(e) => setActiveRole(e.target.value as UserRole)}
-          className="w-full bg-brand-navy text-white text-xs font-medium px-2.5 py-2 border border-white/25 focus:outline-none focus:border-brand-gold"
-        >
-          {(Object.keys(ROLE_META) as UserRole[]).map((role) => (
-            <option key={role} value={role}>
-              {ROLE_META[role].label}
-            </option>
-          ))}
-        </select>
-        <p className="mt-1.5 text-[11px] text-white/80 leading-snug">
-          Active: <span className="text-white">{ROLE_META[activeRole].actorName}</span>
-        </p>
-        <p className="mt-1.5 text-[11px] text-white/80 leading-snug">
-          Role switcher is a demo control. Production uses authenticated accounts.
-        </p>
+      {/* Authenticated Staff Session */}
+      <div className="px-4 py-3.5 border-t border-white/15 bg-white/5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-[10px] uppercase tracking-[0.15em] text-brand-gold font-semibold inline-flex items-center gap-1">
+            <UserCheck className="w-3 h-3" />
+            Signed In
+          </span>
+          <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 bg-white/10 text-white border border-white/20 tabular-nums">
+            {ROLE_META[activeRole].short}
+          </span>
+        </div>
+        <div>
+          <p className="text-xs font-bold text-white leading-snug truncate">
+            {currentUser?.fullName ?? ROLE_META[activeRole].actorName}
+          </p>
+          <p className="text-[11px] text-white/75 leading-snug truncate">
+            {currentUser?.email ?? ""}
+          </p>
+          <p className="text-[10px] text-brand-gold/90 mt-0.5">
+            {ROLE_META[activeRole].label}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          <button
+            type="button"
+            onClick={() => {
+              setShowChangePw(true);
+              setPwError(null);
+              setPwDone(false);
+            }}
+            className="h-8 px-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition-colors"
+          >
+            <KeyRound className="w-3 h-3" />
+            Password
+          </button>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={async () => {
+              setSigningOut(true);
+              await signOut();
+            }}
+            className="h-8 px-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white text-[10px] font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1 transition-colors disabled:opacity-60"
+          >
+            <LogOut className="w-3 h-3" />
+            {signingOut ? "..." : "Sign Out"}
+          </button>
+        </div>
       </div>
 
       {/* Barangay Hall Footer Metadata */}
@@ -219,8 +286,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
+  if (pathname === "/login" || pathname === "/reset-password") {
+    return <>{children}</>;
+  }
+
   return (
     <div className="min-h-screen flex bg-brand-gray text-brand-navy">
+      <IdleSessionGuard active={Boolean(currentUser)} />
       {/* Desktop Fixed Rail */}
       <aside className="hidden lg:block w-[264px] shrink-0 fixed inset-y-0 left-0 z-30 no-print border-r border-brand-navy">
         {sidebarContent}
@@ -242,13 +314,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-[264px] flex flex-col min-w-0">
         <div className="sticky top-0 z-20 no-print">
-        {/* Persistent mock-data notice */}
+        {/* Persistent security notice */}
         <div
           role="note"
           className="bg-brand-gray border-b border-brand-rule px-4 lg:px-8 py-1 text-[11px] text-brand-muted"
         >
-          <span className="font-bold text-brand-navy">MOCK DATA:</span> development and testing
-          only. No live barangay records.
+          <span className="font-bold text-brand-navy">INTERNAL BIIS:</span> Authenticated session
+          with server-side RBAC &amp; Neon Postgres audit logging active.
         </div>
 
         {/* Top Utility Bar */}
@@ -315,6 +387,80 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </a>
         </footer>
       </div>
+      {/* Change Password Modal */}
+      {showChangePw && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
+          <div
+            className="absolute inset-0 bg-black/55"
+            onClick={() => setShowChangePw(false)}
+          />
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="change-pw-title"
+            className="relative bg-white w-full max-w-md border-t-4 border-t-brand-royal border border-brand-rule p-6 space-y-4 z-10"
+          >
+            <h3 id="change-pw-title" className="font-display text-base font-bold text-brand-navy">
+              Change Staff Password
+            </h3>
+            {pwError && (
+              <p className="p-2.5 bg-[#FEF2F2] border border-[#DC2626] text-xs text-[#991B1B]">
+                {pwError}
+              </p>
+            )}
+            {pwDone && (
+              <p className="p-2.5 bg-[#F0FDF4] border border-[#16A34A] text-xs text-[#15803D]">
+                Password updated successfully. Other active sessions have been signed out.
+              </p>
+            )}
+            <form onSubmit={handleChangePassword} className="space-y-3">
+              <div>
+                <label htmlFor="cur-pw" className="swiss-label block mb-1">
+                  Current Password
+                </label>
+                <input
+                  id="cur-pw"
+                  type="password"
+                  required
+                  value={curPw}
+                  onChange={(e) => setCurPw(e.target.value)}
+                  className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
+                />
+              </div>
+              <div>
+                <label htmlFor="next-pw" className="swiss-label block mb-1">
+                  New Password (min. 8 characters)
+                </label>
+                <input
+                  id="next-pw"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={nextPw}
+                  onChange={(e) => setNextPw(e.target.value)}
+                  className="w-full h-9 px-3 bg-white border border-brand-rule text-xs"
+                />
+              </div>
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowChangePw(false)}
+                  className="h-9 px-3.5 bg-white border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={pwSaving}
+                  className="h-9 px-4 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider disabled:opacity-60"
+                >
+                  {pwSaving ? "Updating..." : "Update Password"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

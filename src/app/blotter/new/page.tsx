@@ -63,6 +63,11 @@ export default function EncodeBlotterPage() {
   // Mode: 1:1 manual encoding vs OCR-assisted split screen
   const [ocrMode, setOcrMode] = useState(false);
   const [scanPreviewUrl, setScanPreviewUrl] = useState<string>("");
+  const [scanDataUrlForOcr, setScanDataUrlForOcr] = useState<string | null>(null);
+  const [scanObjectKey, setScanObjectKey] = useState<string | undefined>(undefined);
+  const [scanUploading, setScanUploading] = useState(false);
+  const [ocrExtracting, setOcrExtracting] = useState(false);
+  const [ocrNotice, setOcrNotice] = useState<{ kind: "info" | "warn"; text: string; url?: string } | null>(null);
   const [ocrZoom, setOcrZoom] = useState(1);
   const [ocrExtractedFlag, setOcrExtractedFlag] = useState(false);
   const [ocrVerified, setOcrVerified] = useState(false);
@@ -156,13 +161,117 @@ export default function EncodeBlotterPage() {
   const handleScanUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setOcrNotice(null);
     const reader = new FileReader();
-    reader.onload = () => {
-      if (typeof reader.result === "string") {
-        setScanPreviewUrl(reader.result);
+    reader.onload = async () => {
+      if (typeof reader.result !== "string") return;
+      const dataUrl = reader.result;
+      setScanPreviewUrl(dataUrl);
+      setScanDataUrlForOcr(dataUrl);
+      setScanUploading(true);
+      try {
+        const res = await fetch("/api/uploads/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ imageDataUrl: dataUrl, filename: file.name }),
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          setScanObjectKey(data.key);
+          setScanPreviewUrl(data.presignedUrl || dataUrl);
+          setOcrNotice({
+            kind: "info",
+            text: `Uploaded scan to Neon Object Storage (${data.key}). Ready for AI OCR extraction.`,
+          });
+        } else {
+          setOcrNotice({
+            kind: "warn",
+            text: data.error || "Local preview loaded; cloud upload skipped.",
+          });
+        }
+      } catch {
+        setOcrNotice({
+          kind: "warn",
+          text: "Local preview loaded; could not reach Neon Object Storage.",
+        });
+      } finally {
+        setScanUploading(false);
       }
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleRealOcrExtraction = async () => {
+    if (!scanDataUrlForOcr) {
+      setOcrNotice({ kind: "warn", text: "Upload a photo of the blotter form first." });
+      return;
+    }
+    setOcrExtracting(true);
+    setOcrNotice(null);
+    try {
+      const res = await fetch("/api/ocr/extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ imageDataUrl: scanDataUrlForOcr }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        setOcrNotice({
+          kind: "warn",
+          text: data.error || "AI OCR extraction failed.",
+          url: data.recoveryUrl,
+        });
+        return;
+      }
+      const d = data.draft || {};
+      if (d.logbookRef) setLogbookRef(d.logbookRef);
+      if (d.dateFiled) setDateFiled(d.dateFiled);
+      if (d.complainantName) setComplainantName(d.complainantName);
+      if (d.age) setAge(String(d.age));
+      if (d.sex) setSex(d.sex);
+      if (d.civilStatus) setCivilStatus(d.civilStatus);
+      if (d.complainantStreet || d.complainantHouseUnit) {
+        setComplainantAddr(
+          resolveExtractedStreet(d.complainantStreet || "", d.complainantHouseUnit || "")
+        );
+      }
+      if (d.complainantContact) setComplainantContact(d.complainantContact);
+      if (d.respondentName) {
+        setIsUnidentified(d.respondentName.toUpperCase() === "UNKNOWN");
+        setRespondentName(d.respondentName);
+      }
+      if (d.respondentStreet || d.respondentHouseUnit) {
+        setRespondentAddr(
+          resolveExtractedStreet(d.respondentStreet || "", d.respondentHouseUnit || "")
+        );
+      }
+      if (d.respondentContact) setRespondentContact(d.respondentContact);
+      if (d.incidentDate) setIncidentDate(d.incidentDate);
+      if (d.incidentTime) setIncidentTime(d.incidentTime);
+      if (d.placeStreet || d.placeHouseUnit) {
+        setPlaceAddr(resolveExtractedStreet(d.placeStreet || "", d.placeHouseUnit || ""));
+      }
+      if (d.locationZone && MALAMIG_ZONES.some((z) => z.name === d.locationZone)) {
+        setLocationZone(d.locationZone);
+      }
+      if (
+        d.natureOfComplaint &&
+        (COMPLAINT_CATEGORIES as readonly string[]).includes(d.natureOfComplaint)
+      ) {
+        setNatureOfComplaint(d.natureOfComplaint);
+      }
+      if (d.statementOfComplaint) setStatementOfComplaint(d.statementOfComplaint);
+      setOcrExtractedFlag(true);
+      setOcrVerified(false);
+      setOcrNotice({
+        kind: "info",
+        text: `Extracted draft via Neon AI Gateway (${data.model}). Please verify every field against the scan.`,
+      });
+    } catch {
+      setOcrNotice({ kind: "warn", text: "Could not reach AI OCR endpoint." });
+    } finally {
+      setOcrExtracting(false);
+    }
   };
 
   const handleSimulateOcrExtraction = () => {
@@ -274,8 +383,8 @@ export default function EncodeBlotterPage() {
     setShowReviewModal(true);
   };
 
-  const handleConfirmSave = () => {
-    const created = addEntry({
+  const handleConfirmSave = async () => {
+    const created = await addEntry({
       logbookRef,
       dateFiled,
       complainantName,
@@ -308,11 +417,14 @@ export default function EncodeBlotterPage() {
           ? "PNP Mandaluyong Station"
           : undefined,
       sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
-      scanImageDataUrl: scanPreviewUrl || undefined,
+      scanImageDataUrl: scanObjectKey ? undefined : (scanPreviewUrl || undefined),
+      scanObjectKey,
       verificationStatus: verificationForSave,
     });
     setShowReviewModal(false);
-    router.push(`/blotter/${created.id}`);
+    if (created) {
+      router.push(`/blotter/${created.id}`);
+    }
   };
 
   return (
@@ -422,14 +534,27 @@ export default function EncodeBlotterPage() {
             <div className="flex flex-wrap items-center gap-2">
               <label className="cursor-pointer h-9 px-3 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
-                Upload Photo of Form
+                {scanUploading ? "Uploading..." : "Upload Photo of Form"}
                 <input
                   type="file"
                   accept="image/*"
+                  disabled={scanUploading}
                   onChange={handleScanUpload}
                   className="hidden"
                 />
               </label>
+
+              {scanDataUrlForOcr && (
+                <button
+                  type="button"
+                  disabled={ocrExtracting}
+                  onClick={handleRealOcrExtraction}
+                  className="h-9 px-3 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                >
+                  <ScanLine className="w-3.5 h-3.5" />
+                  {ocrExtracting ? "Extracting..." : "Extract with Neon AI OCR"}
+                </button>
+              )}
 
               <button
                 type="button"
@@ -437,9 +562,31 @@ export default function EncodeBlotterPage() {
                 className="h-9 px-3 bg-brand-gray hover:bg-brand-royal text-brand-navy hover:text-white border border-brand-royal text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
               >
                 <ScanLine className="w-3.5 h-3.5" />
-                Preview OCR Extraction (simulated)
+                Sample OCR Fill
               </button>
             </div>
+
+            {ocrNotice && (
+              <div
+                className={`p-3 text-xs border ${
+                  ocrNotice.kind === "warn"
+                    ? "bg-[#FEF6E7] border-[#D97706] text-[#92400E]"
+                    : "bg-[#F0FDF4] border-[#16A34A] text-[#15803D]"
+                }`}
+              >
+                <p>{ocrNotice.text}</p>
+                {ocrNotice.url && (
+                  <a
+                    href={ocrNotice.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline font-bold mt-1 inline-block"
+                  >
+                    Open Neon Billing to add AI Gateway credits
+                  </a>
+                )}
+              </div>
+            )}
 
             {/* Image Preview Box */}
             <div className="border border-brand-rule bg-brand-gray h-[420px] overflow-auto flex items-center justify-center p-3">

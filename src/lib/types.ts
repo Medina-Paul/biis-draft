@@ -96,6 +96,8 @@ export interface BlotterEntry {
   referredTo?: string;
   sourceMode: "manual" | "ocr_assisted";
   scanImageDataUrl?: string;
+  /** Neon Object Storage key inside the private `blotter-scans` bucket. */
+  scanObjectKey?: string;
   verificationStatus: VerificationStatus;
   verifiedBy?: string;
   verifiedAt?: string;
@@ -136,9 +138,28 @@ export interface AuditLogEntry {
     | "EXPORT_CSV"
     | "CORRECTION"
     | "BACKUP_RUN"
-    | "THRESHOLD_CHANGE";
+    | "THRESHOLD_CHANGE"
+    | "LOGIN_SUCCESS"
+    | "LOGIN_FAILED"
+    | "LOGOUT"
+    | "USER_CREATED"
+    | "USER_UPDATED"
+    | "USER_DEACTIVATED"
+    | "PASSWORD_CHANGED"
+    | "SNAPSHOT_EXPORT";
   entityId: string;
   details: string;
+}
+
+export interface StaffProfile {
+  userId: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  isActive: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface ReadinessChecklist {
