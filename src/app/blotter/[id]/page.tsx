@@ -1,23 +1,34 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Ban,
   CheckCircle2,
+  ChevronDown,
+  Clock,
+  FilePlus2,
+  History,
   Lock,
+  MoreVertical,
   Printer,
   ShieldAlert,
+  Wrench,
 } from "lucide-react";
-import { useBiis } from "@/components/BiisProvider";
+import { useBiis, ROLE_META } from "@/components/BiisProvider";
 import { AccessRestricted } from "@/components/AccessRestricted";
 import { useAuditOnPrint } from "@/components/useAuditOnPrint";
-import { ROLE_META } from "@/components/BiisProvider";
+import {
+  BlotterStatusPill,
+  formatReadableDate,
+  formatReadableTime,
+} from "@/components/BlotterTablePrimitives";
+import { STREET_OUTSIDE } from "@/lib/address";
 import { CORRECTABLE_FIELDS, type CorrectableField } from "@/lib/corrections";
-import { StatusBadge, TrackBadge, VerificationBadge } from "@/components/StatusBadge";
 import { findPotentialMatches } from "@/lib/fuzzy-match";
 import {
   ADJACENT_BARANGAYS,
@@ -39,6 +50,66 @@ import {
   type RevealReason,
 } from "@/lib/privacy";
 import type { CaseStatus, CaseUpdate } from "@/lib/types";
+
+type SidebarTab = "timeline" | "addendum" | "related";
+
+interface MergedTimelineEvent {
+  id: string;
+  timestamp: string;
+  kind: "update" | "status_history" | "correction";
+  badge: string;
+  badgeClass: string;
+  title?: string;
+  body: string;
+  secondary?: string;
+  actor: string;
+}
+
+const SECTION_TITLE_CLASS = "font-display text-base font-semibold text-brand-navy";
+const FIELD_LABEL_CLASS =
+  "block text-[11px] font-semibold uppercase tracking-wider text-brand-muted";
+const FIELD_VALUE_CLASS = "text-[14px] font-medium text-brand-navy leading-snug";
+const CARD_CLASS = "bg-white border border-brand-rule rounded-lg";
+
+/**
+ * Removes duplicated zone text from Place of Incident when other specific location
+ * details are present (the full string is still preserved in the tooltip and print view).
+ */
+function deduplicatePlaceOfIncident(place: string, zone: string): string {
+  const cleanPlace = (place ?? "").trim();
+  const cleanZone = (zone ?? "").trim();
+  if (!cleanPlace) return "—";
+  if (!cleanZone) return cleanPlace;
+
+  const segments = cleanPlace
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  if (segments.length <= 1) return cleanPlace;
+
+  const zoneLower = cleanZone.toLowerCase();
+  const filtered = segments.filter((seg) => {
+    const segLower = seg.toLowerCase();
+    if (segLower === zoneLower) return false;
+    if (/^(brgy\.?|barangay)\s+malamig$/i.test(seg)) return false;
+    if (/^(city\s+of\s+)?mandaluyong(\s+city)?$/i.test(seg)) return false;
+    return true;
+  });
+
+  return filtered.length > 0 ? filtered.join(", ") : cleanPlace;
+}
+
+function formatTimelineTimestamp(ts: string): string {
+  if (!ts) return "";
+  const datePart = ts.slice(0, 10);
+  const timeMatch = /T(\d{2}:\d{2})/.exec(ts);
+  const formattedDate = formatReadableDate(datePart);
+  if (timeMatch) {
+    return `${formattedDate} · ${formatReadableTime(timeMatch[1])}`;
+  }
+  return formattedDate;
+}
 
 export default function BlotterDetailPage() {
   const params = useParams<{ id: string }>();
@@ -74,6 +145,39 @@ export default function BlotterDetailPage() {
   const [corrReason, setCorrReason] = useState("");
   const [corrError, setCorrError] = useState<string | null>(null);
 
+  // UI state for menus, sidebar tabs, and Captain tools accordion
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [showMobileActions, setShowMobileActions] = useState(false);
+  const [activeTab, setActiveTab] = useState<SidebarTab>("timeline");
+  const [captainToolsOpen, setCaptainToolsOpen] = useState(false);
+
+  const moreMenuRef = useRef<HTMLDivElement | null>(null);
+  const mobileActionsRef = useRef<HTMLDivElement | null>(null);
+  const relatedSectionRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(event.target as Node)) {
+        setShowMoreMenu(false);
+      }
+      if (mobileActionsRef.current && !mobileActionsRef.current.contains(event.target as Node)) {
+        setShowMobileActions(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setShowMoreMenu(false);
+        setShowMobileActions(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, []);
+
   // Audit entry whenever this record is printed (button or Ctrl+P).
   useAuditOnPrint(
     entry ? entry.entryNo : params.id,
@@ -93,6 +197,75 @@ export default function BlotterDetailPage() {
     );
   }, [entry, entries, activeRole]);
 
+  const mergedTimeline = useMemo<MergedTimelineEvent[]>(() => {
+    if (!entry) return [];
+    const items: MergedTimelineEvent[] = [];
+
+    for (const u of entry.updates) {
+      const label =
+        u.updateType === "lupon_hearing"
+          ? "Lupon Hearing"
+          : u.updateType === "status_change"
+          ? "Status Update"
+          : u.updateType === "endorsement"
+          ? "Endorsement"
+          : u.updateType === "admin_void"
+          ? "Admin Void"
+          : "Addendum";
+      const badgeClass =
+        u.updateType === "admin_void"
+          ? "bg-rose-50 text-rose-700"
+          : u.updateType === "endorsement"
+          ? "bg-amber-50 text-amber-800"
+          : "bg-blue-50 text-blue-700";
+
+      items.push({
+        id: `upd-${u.id}`,
+        timestamp: u.timestamp,
+        kind: "update",
+        badge: label,
+        badgeClass,
+        body: u.notes,
+        actor: u.author,
+      });
+    }
+
+    for (const h of entry.statusHistory ?? []) {
+      const kindLabel =
+        h.kind === "status"
+          ? "Status Change"
+          : h.kind === "track"
+          ? "Triage Track"
+          : "Referral";
+      items.push({
+        id: `hist-${h.id}`,
+        timestamp: h.timestamp,
+        kind: "status_history",
+        badge: kindLabel,
+        badgeClass: "bg-indigo-50 text-indigo-700",
+        title: `${h.from} → ${h.to}${h.referredTo ? ` (${h.referredTo})` : ""}`,
+        body: `Reason: ${h.reason}`,
+        actor: `${h.actor} (${ROLE_META[h.role].short})`,
+      });
+    }
+
+    for (const c of entry.corrections ?? []) {
+      items.push({
+        id: `corr-${c.id}`,
+        timestamp: c.timestamp,
+        kind: "correction",
+        badge: "Correction",
+        badgeClass: "bg-amber-50 text-amber-800",
+        title: c.fieldLabel,
+        body: `${c.previousValue} → ${c.newValue}`,
+        secondary: `Reason: ${c.reason}`,
+        actor: `${c.actor} (${ROLE_META[c.role].short})`,
+      });
+    }
+
+    return items.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  }, [entry]);
+
   if (entry && !canViewCase(activeRole, entry.status)) {
     return (
       <AccessRestricted
@@ -104,14 +277,14 @@ export default function BlotterDetailPage() {
 
   if (!entry) {
     return (
-      <div className="swiss-grid-card p-10 text-center space-y-4">
+      <div className={`${CARD_CLASS} p-10 text-center space-y-4`}>
         <p className="tabular-nums text-xs uppercase text-brand-muted">404 · Record Not Found</p>
         <h1 className="font-display text-xl font-bold text-brand-navy">
           Blotter record could not be located.
         </h1>
         <Link
           href="/blotter"
-          className="inline-flex items-center gap-1.5 px-4 py-2 bg-brand-navy text-white text-xs font-bold uppercase tracking-wider"
+          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-navy text-white text-xs font-semibold"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to Registry
@@ -123,8 +296,13 @@ export default function BlotterDetailPage() {
   const revealed = revealedFor === entry.id;
   const canReveal = can(activeRole, "reveal");
   const canVerify = can(activeRole, "verify");
+  const canLock = !entry.isLocked && entry.status !== "Voided" && can(activeRole, "lock");
+  const canVoid = can(activeRole, "void") && entry.status !== "Voided";
+  const canAddUpdate = entry.status !== "Voided" && can(activeRole, "update_status");
+  const canCorrect = can(activeRole, "correct") && entry.status !== "Voided";
   const statusOptions = allowedStatusChanges(activeRole);
   const updateTypeOptions = allowedUpdateTypes(activeRole);
+
   const UPDATE_TYPE_LABELS: Record<CaseUpdate["updateType"], string> = {
     lupon_hearing: "Lupon Hearing / Mediation Note",
     status_change: "Status / Triage Update",
@@ -150,6 +328,7 @@ export default function BlotterDetailPage() {
 
   // The PRINT_EXTRACT audit entry is written by useAuditOnPrint when printing starts.
   const handlePrint = () => {
+    setShowMobileActions(false);
     window.print();
   };
 
@@ -171,6 +350,7 @@ export default function BlotterDetailPage() {
     });
     setNotes("");
     setNewStatus("");
+    setActiveTab("timeline");
   };
 
   // Captain-only correction of a locked entry. The previous value stays in the history.
@@ -211,712 +391,1087 @@ export default function BlotterDetailPage() {
     setShowVoidModal(false);
   };
 
-  return (
-    <div className="space-y-6">
-      {/* Top Action Bar (Hidden on Print) */}
-      <div className="flex flex-wrap items-center justify-between gap-3 no-print">
-        <Link
-          href="/blotter"
-          className="inline-flex items-center gap-1.5 tabular-nums text-xs font-bold uppercase tracking-wider text-brand-navy hover:text-brand-royal"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to Registry
-        </Link>
+  const handleJumpToRelated = () => {
+    setActiveTab("related");
+    if (relatedSectionRef.current) {
+      relatedSectionRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
 
-        <div className="flex flex-wrap items-center gap-2">
-          {!entry.isLocked && entry.status !== "Voided" && can(activeRole, "lock") && (
-            <button
-              type="button"
-              onClick={() => lockEntry(entry.id)}
-              className="h-9 px-3.5 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
+  // Residency label for Complainant (aligns structurally with Respondent card)
+  const complainantIsOutside = entry.complainantAddressParts?.street === STREET_OUTSIDE;
+  const complainantResidencyLabel = complainantIsOutside
+    ? "Non-Resident Complainant"
+    : "Barangay Malamig Resident";
+
+  const respondentResidencyLabel = entry.isUnidentified
+    ? "Unidentified Suspect"
+    : entry.respondentIsResident
+    ? "Barangay Malamig Resident"
+    : "Non-Resident (Outside Venue)";
+
+  const respondentResidencyTone = entry.isUnidentified
+    ? "bg-slate-100 text-slate-700"
+    : entry.respondentIsResident
+    ? "bg-blue-50 text-blue-700"
+    : "bg-rose-50 text-rose-700";
+
+  const deduplicatedPlace = deduplicatePlaceOfIncident(
+    entry.placeOfIncident,
+    entry.locationZone
+  );
+
+  // Reusable sidebar panels (tabbed on desktop lg+, stacked in exact order on tablet/mobile)
+  const timelinePanel = (
+    <div className="space-y-4">
+      {(entry.statusHistory?.length ?? 0) === 0 && (
+        <p className="text-xs text-brand-muted bg-slate-50 border border-brand-rule/80 rounded-md px-3 py-2">
+          No status or referral changes recorded since encoding. Current status:{" "}
+          <strong className="text-brand-navy">{entry.status}</strong>.
+        </p>
+      )}
+
+      {mergedTimeline.length === 0 ? (
+        <p className="text-xs text-brand-muted py-4 text-center">
+          No timeline events recorded yet.
+        </p>
+      ) : (
+        <ol className="space-y-4">
+          {mergedTimeline.map((item) => (
+            <li
+              key={item.id}
+              className="pl-3.5 border-l-2 border-brand-royal/40 space-y-1"
             >
-              <Lock className="w-3.5 h-3.5" />
-              Finalize & Lock Narrative
-            </button>
-          )}
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span
+                  className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${item.badgeClass}`}
+                >
+                  {item.badge}
+                </span>
+                <span className="text-[11px] text-brand-muted tabular-nums">
+                  {formatTimelineTimestamp(item.timestamp)}
+                </span>
+              </div>
+              {item.title && (
+                <p className="text-xs font-semibold text-brand-navy">{item.title}</p>
+              )}
+              <p className="text-xs text-brand-navy/90 leading-relaxed break-words">
+                {item.body}
+              </p>
+              {item.secondary && (
+                <p className="text-xs text-brand-muted break-words">{item.secondary}</p>
+              )}
+              <p className="text-[11px] text-brand-muted">By {item.actor}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
 
-          {can(activeRole, "void") && entry.status !== "Voided" && (
-            <button
-              type="button"
-              onClick={() => setShowVoidModal(true)}
-              className="h-9 px-3.5 bg-white hover:bg-[#FEF2F2] border border-[#DC2626] text-[#DC2626] text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
-            >
-              <Ban className="w-3.5 h-3.5" />
-              Admin Void Record
-            </button>
-          )}
-
-          <button
-            type="button"
-            onClick={handlePrint}
-            className="h-9 px-4 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5"
+  const addendumPanel = canAddUpdate ? (
+    <form onSubmit={handleAddUpdate} className="space-y-4">
+      <div className="space-y-3">
+        <div>
+          <label className={`${FIELD_LABEL_CLASS} mb-1.5`}>Update Type</label>
+          <select
+            value={updateType}
+            onChange={(e) => setUpdateType(e.target.value as CaseUpdate["updateType"])}
+            className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
           >
-            <Printer className="w-3.5 h-3.5" />
-            Print Official Extract
-          </button>
+            {updateTypeOptions.map((t) => (
+              <option key={t} value={t}>
+                {UPDATE_TYPE_LABELS[t]}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+            Update Case Status (Optional)
+          </label>
+          <select
+            value={newStatus}
+            onChange={(e) => setNewStatus(e.target.value as CaseStatus | "")}
+            className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
+          >
+            <option value="">Keep Current ({entry.status})</option>
+            {statusOptions.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {newStatus === "Referred External" && (
+          <div>
+            <label htmlFor="referral-target" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+              Referred to
+            </label>
+            <select
+              id="referral-target"
+              value={referralTarget}
+              onChange={(e) => setReferralTarget(e.target.value)}
+              className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
+            >
+              {ADJACENT_BARANGAYS.map((b) => (
+                <option key={b} value={b}>
+                  {b}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
+        <div>
+          <label className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+            Notes / Resolution Details
+          </label>
+          <textarea
+            required
+            rows={4}
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="Record hearing outcome, patrol dispatch note, or correction addendum..."
+            className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed focus:outline-none focus:border-brand-royal"
+          />
         </div>
       </div>
 
-      {/* Main Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left 8 Cols: Printable Official Barangay Malamig Blotter Sheet */}
-        <article className="lg:col-span-8 swiss-grid-card print-sheet overflow-hidden">
-          {/* Official Header Strip (Echoes Physical Spiral Form) */}
-          <div className="bg-brand-navy text-white px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <p className="tabular-nums text-[10px] uppercase tracking-[0.2em] text-brand-gold">
-                Republic of the Philippines · {BARANGAY_INFO.city}
-              </p>
-              <h1 className="font-display text-xl font-extrabold tracking-wide uppercase mt-0.5">
-                {BARANGAY_INFO.name} — BLOTTER FORM
-              </h1>
-              <p className="text-[11px] text-white/75 mt-0.5">
-                {BARANGAY_INFO.address} · Tel: {BARANGAY_INFO.phones.join(" / ")}
-              </p>
-            </div>
-            <div className="text-left sm:text-right tabular-nums">
-              <div className="text-sm font-bold text-white">{entry.entryNo}</div>
-              <div className="text-[11px] text-brand-gold">{entry.logbookRef}</div>
-              <div className="text-[10px] text-white/70 mt-0.5">
-                Filed: {entry.dateFiled}
-              </div>
-            </div>
-          </div>
+      <button
+        type="submit"
+        className="w-full h-9 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+      >
+        <CheckCircle2 className="w-3.5 h-3.5" />
+        Append to Case Timeline
+      </button>
+    </form>
+  ) : (
+    <p className="text-xs text-brand-muted">
+      Updates cannot be added to this record under your current role or case status.
+    </p>
+  );
 
-          {/* Status & Integrity Strip */}
-          <div className="px-6 py-3 bg-brand-gray border-b border-brand-rule flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <TrackBadge track={entry.triageTrack} />
-              <StatusBadge status={entry.status} />
-              <VerificationBadge status={entry.verificationStatus} />
-              {(entry.corrections?.length ?? 0) > 0 && (
-                <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-brand-gray text-brand-navy border border-brand-navy">
-                  Corrected ({entry.corrections?.length})
-                </span>
-              )}
-              {entry.addressNeedsReview && can(activeRole, "overview_full") && (
-                <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
-                  Address needs review
-                </span>
-              )}
-              {!entry.withinJurisdiction && (
-                <span className="px-2 py-0.5 text-[10px] tabular-nums font-bold uppercase bg-[#FCECF2] text-[#9B1C48] border border-[#C24470]">
-                  Referred: {entry.referredTo ?? "External Barangay"}
-                </span>
-              )}
-            </div>
-            <div className="flex items-center gap-2 tabular-nums text-[11px] text-brand-muted">
-              {entry.isLocked ? (
-                <span className="inline-flex items-center gap-1 font-bold text-brand-navy">
-                  <Lock className="w-3 h-3" />
-                  LOCKED (APPEND-ONLY)
-                </span>
-              ) : (
-                <span>OPEN DRAFT</span>
-              )}
-            </div>
-          </div>
-
-          {/* Pending verification notice + verify action (hidden on print) */}
-          {entry.verificationStatus === "Pending Verification" && (
-            <div className="no-print px-6 py-4 bg-[#FEF6E7] border-b border-[#D97706] space-y-2">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#92400E]">
-                Pending Verification · excluded from dashboards and the hotspot map
-              </p>
-              <p className="text-xs text-[#78350F] leading-relaxed">
-                Fields extracted from the scan have a gold left border in the encoder and must be compared with the physical form by a Desk Officer or the Captain.
-              </p>
-              {canVerify ? (
-                <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <label className="flex items-center gap-2 text-xs font-semibold text-brand-navy cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={verifyChecked}
-                      onChange={(e) => setVerifyChecked(e.target.checked)}
-                      className="accent-brand-navy"
-                    />
-                    I have verified all extracted fields against the physical handwritten Blotter Form.
-                  </label>
-                  <button
-                    type="button"
-                    disabled={!verifyChecked}
-                    onClick={handleVerify}
-                    className="h-9 px-4 bg-brand-royal hover:bg-brand-navy disabled:opacity-50 disabled:hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                    Mark as Verified
-                  </button>
+  const relatedPanel = (
+    <div className="space-y-3">
+      {relatedMatches.length === 0 ? (
+        <p className="text-xs text-brand-muted py-4 text-center">
+          No other prior blotter records matched this respondent.
+        </p>
+      ) : (
+        <>
+          <p className="text-xs text-brand-muted">
+            {relatedMatches.length} other blotter{" "}
+            {relatedMatches.length === 1 ? "entry" : "entries"} matched respondent{" "}
+            <strong className="text-brand-navy">{entry.respondentName}</strong>:
+          </p>
+          <div className="divide-y divide-brand-rule">
+            {relatedMatches.map(({ entry: other }) => (
+              <Link
+                key={other.id}
+                href={`/blotter/${other.id}`}
+                className="py-3 flex items-center justify-between gap-2.5 hover:bg-brand-gray/50 px-2 -mx-2 rounded-md transition-colors group"
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <p className="tabular-nums text-xs font-bold text-brand-navy group-hover:text-brand-royal">
+                      {other.entryNo}
+                    </p>
+                    <ArrowRight className="w-3 h-3 text-brand-muted opacity-0 group-hover:opacity-100 transition-opacity" />
+                  </div>
+                  <p className="text-xs text-brand-muted truncate mt-0.5">
+                    {formatReadableDate(other.dateFiled)} · {other.natureOfComplaint}
+                  </p>
                 </div>
-              ) : (
-                <p className="text-xs font-semibold text-[#92400E]">
-                  Awaiting verification by a Desk Officer or the Barangay Captain.
-                </p>
-              )}
-            </div>
-          )}
+                <BlotterStatusPill entry={other} />
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
 
-          {/* Sensitive-field masking control (hidden on print) */}
-          <div className="no-print px-6 py-3 border-b border-brand-rule bg-white flex flex-wrap items-center gap-3">
-            <span className="swiss-label">
-              Contact numbers, addresses and age:{" "}
-              <span className={revealed ? "text-[#92400E]" : "text-brand-navy"}>
-                {revealed ? "REVEALED" : "MASKED"}
+  const captainToolsSection = canCorrect && (
+    !entry.isLocked ? (
+      <div className={`${CARD_CLASS} px-4 py-3 flex items-center gap-2 text-xs text-brand-muted`}>
+        <Wrench className="w-3.5 h-3.5 shrink-0 text-brand-muted/80" />
+        <span>Captain tools: Lock this record first to log formal field corrections.</span>
+      </div>
+    ) : (
+      <div className={`${CARD_CLASS} overflow-hidden`}>
+        <button
+          type="button"
+          onClick={() => setCaptainToolsOpen((o) => !o)}
+          aria-expanded={captainToolsOpen}
+          className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-brand-gray/40 transition-colors"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Wrench className="w-4 h-4 text-brand-royal shrink-0" />
+            <div>
+              <span className="block text-xs font-semibold text-brand-navy">
+                Captain Tools · Correct Locked Entry
               </span>
-            </span>
-            {canReveal && !revealed && (
-              <>
+              <span className="block text-[11px] text-brand-muted">
+                Audited post-lock field correction
+              </span>
+            </div>
+          </div>
+          <ChevronDown
+            className={`w-4 h-4 text-brand-muted shrink-0 transition-transform ${
+              captainToolsOpen ? "rotate-180" : ""
+            }`}
+          />
+        </button>
+
+        {captainToolsOpen && (
+          <form
+            onSubmit={handleCorrect}
+            className="px-5 pb-5 pt-3 border-t border-brand-rule space-y-3"
+          >
+            <p className="text-xs text-brand-muted leading-relaxed">
+              A written reason is required. The previous value is kept in the timeline and the
+              change is audited.
+            </p>
+
+            <div>
+              <label htmlFor="corr-field" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+                Field to correct
+              </label>
+              <select
+                id="corr-field"
+                value={corrField}
+                onChange={(e) => {
+                  setCorrField(e.target.value as CorrectableField);
+                  setCorrValue("");
+                }}
+                className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy"
+              >
+                {(Object.keys(CORRECTABLE_FIELDS) as CorrectableField[]).map((f) => (
+                  <option key={f} value={f}>
+                    {CORRECTABLE_FIELDS[f]}
+                  </option>
+                ))}
+              </select>
+              <p className="text-[11px] text-brand-muted mt-1">
+                Current value:{" "}
+                <strong className="text-brand-navy">{String(entry[corrField])}</strong>
+              </p>
+            </div>
+
+            <div>
+              <label htmlFor="corr-value" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+                Corrected value
+              </label>
+              {correctionOptions ? (
                 <select
-                  aria-label="Reason for revealing sensitive fields"
-                  value={revealReason}
-                  onChange={(e) => setRevealReason(e.target.value as RevealReason)}
-                  className="h-8 px-2 bg-white border border-brand-rule text-xs font-medium"
+                  id="corr-value"
+                  value={corrValue}
+                  onChange={(e) => setCorrValue(e.target.value)}
+                  className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy"
                 >
-                  {REVEAL_REASONS.map((r) => (
-                    <option key={r} value={r}>
-                      {r}
+                  <option value="" disabled>
+                    Select from the list...
+                  </option>
+                  {correctionOptions.map((o) => (
+                    <option key={o} value={o}>
+                      {o}
                     </option>
                   ))}
                 </select>
-                <button
-                  type="button"
-                  onClick={handleReveal}
-                  className="h-8 px-3 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider"
-                >
-                  Reveal (logged)
-                </button>
-              </>
+              ) : (
+                <textarea
+                  id="corr-value"
+                  rows={corrField === "statementOfComplaint" ? 4 : 2}
+                  value={corrValue}
+                  onChange={(e) => setCorrValue(e.target.value)}
+                  className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed"
+                />
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="corr-reason" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+                Reason for correction <span className="text-[#DC2626]">*</span>
+              </label>
+              <textarea
+                id="corr-reason"
+                rows={2}
+                value={corrReason}
+                onChange={(e) => setCorrReason(e.target.value)}
+                placeholder="e.g., Spelling differs from the paper form (Book 2, p. 5)"
+                className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed"
+              />
+            </div>
+
+            {corrError && (
+              <p role="alert" className="text-xs font-semibold text-[#DC2626]">
+                {corrError}
+              </p>
             )}
-            {revealed && (
+
+            <button
+              type="submit"
+              className="w-full h-9 rounded-md bg-brand-royal hover:bg-brand-navy text-white text-xs font-semibold transition-colors"
+            >
+              Apply Correction
+            </button>
+          </form>
+        )}
+      </div>
+    )
+  );
+
+  // Ensure activeTab is valid when Add Update isn't allowed for current role/status
+  const effectiveTab: SidebarTab =
+    activeTab === "addendum" && !canAddUpdate ? "timeline" : activeTab;
+
+  return (
+    <div className="w-full space-y-6">
+      {/* 1. Page Header & Actions (Hidden on Print) */}
+      <header className="space-y-3 no-print">
+        <Link
+          href="/blotter"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-muted hover:text-brand-navy transition-colors"
+        >
+          <ArrowLeft className="w-3.5 h-3.5" />
+          Back to Registry
+        </Link>
+
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          {/* Clean Title Block */}
+          <div className="space-y-1 min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-brand-navy tabular-nums">
+                {entry.entryNo}
+              </h1>
+              <BlotterStatusPill entry={entry} />
+            </div>
+            <p className="text-xs text-brand-muted">
+              {entry.logbookRef} · Filed {formatReadableDate(entry.dateFiled)}
+            </p>
+          </div>
+
+          {/* Desktop Action Hierarchy: Secondary Outlined + Primary Navy + Three-Dot More Menu */}
+          <div className="hidden lg:flex items-center gap-2.5 shrink-0">
+            {canLock && (
               <button
                 type="button"
-                onClick={() => setRevealedFor(null)}
-                className="h-8 px-3 bg-white hover:bg-brand-gray border border-brand-rule text-brand-muted text-xs font-bold uppercase tracking-wider"
+                onClick={() => lockEntry(entry.id)}
+                className="h-9 px-3.5 rounded-md bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
-                Re-mask
+                <Lock className="w-3.5 h-3.5" />
+                Finalize &amp; Lock Narrative
               </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="h-9 px-4 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print Official Extract
+            </button>
+
+            {canVoid && (
+              <div className="relative" ref={moreMenuRef}>
+                <button
+                  type="button"
+                  onClick={() => setShowMoreMenu((v) => !v)}
+                  aria-label="More actions"
+                  aria-expanded={showMoreMenu}
+                  aria-haspopup="menu"
+                  className="h-9 w-9 rounded-md bg-white hover:bg-brand-gray border border-brand-rule text-brand-muted hover:text-brand-navy inline-flex items-center justify-center transition-colors"
+                >
+                  <MoreVertical className="w-4 h-4" />
+                </button>
+
+                {showMoreMenu && (
+                  <div
+                    role="menu"
+                    className="absolute right-0 mt-1.5 w-52 bg-white border border-brand-rule rounded-lg shadow-lg py-1 z-30"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowMoreMenu(false);
+                        setShowVoidModal(true);
+                      }}
+                      className="w-full px-3.5 py-2 text-left text-xs font-semibold text-red-600 hover:bg-red-50 inline-flex items-center gap-2 transition-colors"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Admin Void Record
+                    </button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
 
-          {/* Structured 1:1 Form Data Grid */}
-          <div className="p-6 space-y-6">
-            {/* Parties Table */}
-            <div className="grid grid-cols-1 md:grid-cols-2 border border-brand-rule">
-              <div className="p-4 border-b md:border-b-0 md:border-r border-brand-rule space-y-2">
-                <span className="swiss-label text-brand-navy block">Complainant</span>
-                <p className="text-base font-bold text-brand-navy">
-                  {entry.complainantName}
+          {/* Tablet & Mobile Collapsed "Actions" Menu */}
+          <div className="lg:hidden relative self-start sm:self-auto" ref={mobileActionsRef}>
+            <button
+              type="button"
+              onClick={() => setShowMobileActions((v) => !v)}
+              aria-expanded={showMobileActions}
+              aria-haspopup="menu"
+              className="h-9 px-3.5 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span>Actions</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${
+                  showMobileActions ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            {showMobileActions && (
+              <div
+                role="menu"
+                className="absolute left-0 sm:left-auto sm:right-0 mt-1.5 w-56 bg-white border border-brand-rule rounded-lg shadow-lg py-1 z-30"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={handlePrint}
+                  className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-brand-navy hover:bg-brand-gray inline-flex items-center gap-2"
+                >
+                  <Printer className="w-3.5 h-3.5 text-brand-royal" />
+                  Print Official Extract
+                </button>
+
+                {canLock && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setShowMobileActions(false);
+                      lockEntry(entry.id);
+                    }}
+                    className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-brand-navy hover:bg-brand-gray inline-flex items-center gap-2"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-brand-muted" />
+                    Finalize &amp; Lock Narrative
+                  </button>
+                )}
+
+                {canVoid && (
+                  <>
+                    <div className="my-1 border-t border-brand-rule" />
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setShowMobileActions(false);
+                        setShowVoidModal(true);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left text-xs font-semibold text-red-600 hover:bg-red-50 inline-flex items-center gap-2"
+                    >
+                      <Ban className="w-3.5 h-3.5" />
+                      Admin Void Record
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Two-Column Layout (~65% Main / ~35% Sticky Sidebar) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Main Column (~65% -> 8/12 cols) */}
+        <article className="lg:col-span-8 space-y-6 print-sheet min-w-0">
+          {/* 2. Case Header Card + 3. Privacy / Masking Bar */}
+          <section className={`${CARD_CLASS} overflow-hidden`}>
+            {/* Simplified Dark Navy Official Header */}
+            <div className="bg-brand-navy text-white px-5 sm:px-6 py-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-[0.16em] text-brand-gold font-semibold">
+                  Republic of the Philippines · {BARANGAY_INFO.city}
                 </p>
-                <div className="grid grid-cols-3 gap-2 pt-1 text-xs tabular-nums text-brand-muted">
-                  <div>
-                    <span className="block text-[10px] uppercase">Age</span>
-                    <span className="text-brand-navy font-semibold">
-                      {revealed ? entry.age ?? "—" : maskAge(entry.age)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase">Sex</span>
-                    <span className="text-brand-navy font-semibold">{entry.sex}</span>
-                  </div>
-                  <div>
-                    <span className="block text-[10px] uppercase">Civil Status</span>
-                    <span className="text-brand-navy font-semibold">
-                      {entry.civilStatus}
-                    </span>
-                  </div>
+                <h2 className="font-display text-lg sm:text-xl font-bold text-white mt-0.5">
+                  {BARANGAY_INFO.name} — Blotter Form
+                </h2>
+                <p className="text-xs text-white/75 mt-1">
+                  {BARANGAY_INFO.address} · Tel: {BARANGAY_INFO.phones.join(" / ")}
+                </p>
+              </div>
+              <div className="text-left sm:text-right shrink-0 space-y-0.5">
+                <div className="text-sm font-bold text-white tabular-nums">{entry.entryNo}</div>
+                <div className="text-xs text-brand-gold">{entry.logbookRef}</div>
+                <div className="text-xs text-white/75">
+                  Filed {formatReadableDate(entry.dateFiled)}
                 </div>
-                <div className="text-xs pt-1">
-                  <span className="text-brand-muted">Address: </span>
-                  <span className="text-brand-navy">
+              </div>
+            </div>
+
+            {/* Soft-Tint Status & Metadata Strip */}
+            <div className="px-5 sm:px-6 py-3.5 bg-white flex flex-wrap items-center justify-between gap-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <BlotterStatusPill entry={entry} />
+
+                {entry.verificationStatus === "Verified" && (
+                  <span
+                    title="Verified against physical blotter form"
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold leading-tight"
+                  >
+                    <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                    Verified
+                  </span>
+                )}
+
+                <span
+                  title={`Triage track: ${entry.triageTrack}`}
+                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
+                >
+                  {entry.triageTrack}
+                </span>
+
+                {entry.addressNeedsReview && can(activeRole, "overview_full") && (
+                  <span
+                    title='One or more addresses on this record use an unlisted street ("Other") and require staff review.'
+                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold leading-tight"
+                  >
+                    <AlertTriangle className="w-3 h-3 text-amber-600" aria-hidden="true" />
+                    Address needs review
+                  </span>
+                )}
+
+                {(entry.corrections?.length ?? 0) > 0 && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight">
+                    Corrected ({entry.corrections?.length})
+                  </span>
+                )}
+
+                {!entry.withinJurisdiction && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 text-[11px] font-semibold leading-tight">
+                    Referred: {entry.referredTo ?? "External Barangay"}
+                  </span>
+                )}
+              </div>
+
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[11px] font-medium">
+                {entry.isLocked ? (
+                  <>
+                    <Lock className="w-3 h-3" aria-hidden="true" />
+                    Locked (Append-Only)
+                  </>
+                ) : (
+                  "Open Draft"
+                )}
+              </span>
+            </div>
+
+            {/* 3. Privacy / Masking Info Bar (Hidden on Print) */}
+            <div className="no-print px-5 sm:px-6 py-3.5 bg-slate-50 border-t border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Lock
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    revealed ? "text-amber-700" : "text-brand-muted"
+                  }`}
+                  aria-hidden="true"
+                />
+                <div className="min-w-0">
+                  <p
+                    className={`text-xs font-semibold ${
+                      revealed ? "text-amber-800" : "text-brand-navy"
+                    }`}
+                  >
                     {revealed
-                      ? entry.complainantAddress
-                      : maskEntryAddress(entry.complainantAddressParts, entry.complainantAddress)}
+                      ? "Sensitive details are temporarily revealed"
+                      : "Sensitive details are masked"}
+                  </p>
+                  <p className="text-[11px] text-brand-muted">
+                    Every reveal is recorded in the audit log.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {canReveal && !revealed && (
+                  <>
+                    <label className="inline-flex items-center gap-1.5 text-xs text-brand-muted">
+                      <span className="font-medium whitespace-nowrap">Reason for reveal</span>
+                      <select
+                        aria-label="Reason for reveal"
+                        value={revealReason}
+                        onChange={(e) => setRevealReason(e.target.value as RevealReason)}
+                        className="h-8 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
+                      >
+                        {REVEAL_REASONS.map((r) => (
+                          <option key={r} value={r}>
+                            {r}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={handleReveal}
+                      className="h-8 px-3 rounded-md bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-semibold transition-colors"
+                    >
+                      Reveal (Logged)
+                    </button>
+                  </>
+                )}
+
+                {revealed && (
+                  <button
+                    type="button"
+                    onClick={() => setRevealedFor(null)}
+                    className="h-8 px-3 rounded-md bg-white hover:bg-brand-gray border border-brand-rule text-brand-muted hover:text-brand-navy text-xs font-semibold transition-colors"
+                  >
+                    Re-mask
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* 4. Parties Section: Two Equal-Width Side-by-Side Cards with Identical Row Structure */}
+          <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+            {/* Complainant Card */}
+            <div className={`${CARD_CLASS} p-5 sm:p-6 flex flex-col gap-4`}>
+              <div className="flex items-center justify-between gap-2 min-h-[22px]">
+                <span className={FIELD_LABEL_CLASS}>Complainant</span>
+              </div>
+
+              {/* Name + Residency Badge */}
+              <div className="space-y-2">
+                <h3 className="font-display text-base font-semibold text-brand-navy leading-snug">
+                  {entry.complainantName}
+                </h3>
+                <div>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      complainantIsOutside
+                        ? "bg-slate-100 text-slate-700"
+                        : "bg-blue-50 text-blue-700"
+                    }`}
+                  >
+                    {complainantResidencyLabel}
                   </span>
                 </div>
-                <div className="text-xs tabular-nums">
-                  <span className="text-brand-muted">Contact: </span>
-                  <span className="text-brand-navy">
+              </div>
+
+              {/* Age / Sex / Civil Status (3 equal columns) */}
+              <div className="grid grid-cols-3 gap-3 pt-3 border-t border-brand-rule/80">
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Age</span>
+                  <p className={`${FIELD_VALUE_CLASS} mt-1 inline-flex items-center gap-1`}>
+                    {!revealed && entry.age !== null && (
+                      <Lock className="w-3 h-3 text-brand-muted shrink-0" aria-hidden="true" />
+                    )}
+                    <span>{revealed ? entry.age ?? "—" : maskAge(entry.age)}</span>
+                  </p>
+                </div>
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Sex</span>
+                  <p className={`${FIELD_VALUE_CLASS} mt-1`}>{entry.sex || "—"}</p>
+                </div>
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Civil Status</span>
+                  <p className={`${FIELD_VALUE_CLASS} mt-1`}>{entry.civilStatus || "—"}</p>
+                </div>
+              </div>
+
+              {/* Address */}
+              <div className="pt-3 border-t border-brand-rule/80">
+                <span className={FIELD_LABEL_CLASS}>Address</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1 flex items-start gap-1.5`}>
+                  {!revealed && entry.complainantAddress && (
+                    <Lock
+                      className="w-3.5 h-3.5 text-brand-muted shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="break-words">
+                    {revealed
+                      ? entry.complainantAddress || "—"
+                      : maskEntryAddress(
+                          entry.complainantAddressParts,
+                          entry.complainantAddress
+                        )}
+                  </span>
+                </p>
+              </div>
+
+              {/* Contact */}
+              <div className="pt-3 border-t border-brand-rule/80">
+                <span className={FIELD_LABEL_CLASS}>Contact</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1 inline-flex items-center gap-1.5 tabular-nums`}>
+                  {!revealed && entry.complainantContact && (
+                    <Lock className="w-3.5 h-3.5 text-brand-muted shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
                     {revealed
                       ? entry.complainantContact || "—"
                       : maskContact(entry.complainantContact)}
                   </span>
-                </div>
+                </p>
+              </div>
+            </div>
+
+            {/* Respondent Card (Identical Structure & Field Order) */}
+            <div className={`${CARD_CLASS} p-5 sm:p-6 flex flex-col gap-4`}>
+              <div className="flex items-center justify-between gap-2 min-h-[22px]">
+                <span className={FIELD_LABEL_CLASS}>Respondent</span>
+                {relatedMatches.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleJumpToRelated}
+                    className="no-print inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-50 hover:bg-red-100 text-red-700 text-[11px] font-semibold leading-tight transition-colors cursor-pointer"
+                  >
+                    <span>
+                      {relatedMatches.length} prior{" "}
+                      {relatedMatches.length === 1 ? "case" : "cases"}
+                    </span>
+                    <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
-              <div className="p-4 space-y-2">
-                <span className="swiss-label text-brand-navy block">Respondent</span>
-                <p
-                  className={`text-base font-bold ${
-                    entry.isUnidentified ? "tabular-nums text-[#9B1C48]" : "text-brand-navy"
+              {/* Name + Residency Badge */}
+              <div className="space-y-2">
+                <h3
+                  className={`font-display text-base font-semibold leading-snug ${
+                    entry.isUnidentified ? "italic text-brand-muted" : "text-brand-navy"
                   }`}
                 >
                   {entry.respondentName}
-                </p>
-                <div className="text-xs">
-                  <span className="text-brand-muted">Residency: </span>
-                  <span className="font-semibold text-brand-navy">
-                    {entry.isUnidentified
-                      ? "Unidentified Suspect"
-                      : entry.respondentIsResident
-                      ? "Barangay Malamig Resident"
-                      : "Non-Resident (Outside Venue)"}
+                </h3>
+                <div>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${respondentResidencyTone}`}
+                  >
+                    {respondentResidencyLabel}
                   </span>
                 </div>
-                <div className="text-xs pt-1">
-                  <span className="text-brand-muted">Address: </span>
-                  <span className="text-brand-navy">
+              </div>
+
+              {/* Age / Sex / Civil Status (N/A on blotter form — "—" keeps rows aligned) */}
+              <div className="grid grid-cols-3 gap-3 pt-3 border-t border-brand-rule/80">
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Age</span>
+                  <p className={`${FIELD_VALUE_CLASS} mt-1 text-brand-muted`}>—</p>
+                </div>
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Sex</span>
+                  <p className={`${FIELD_VALUE_CLASS} mt-1 text-brand-muted`}>—</p>
+                </div>
+                <div>
+                  <span className={FIELD_LABEL_CLASS}>Civil Status</span>
+                  <p className={`${FIELD_VALUE_CLASS} mt-1 text-brand-muted`}>—</p>
+                </div>
+              </div>
+
+              {/* Address */}
+              <div className="pt-3 border-t border-brand-rule/80">
+                <span className={FIELD_LABEL_CLASS}>Address</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1 flex items-start gap-1.5`}>
+                  {!revealed && entry.respondentAddress && (
+                    <Lock
+                      className="w-3.5 h-3.5 text-brand-muted shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="break-words">
                     {entry.respondentAddress
                       ? revealed
                         ? entry.respondentAddress
-                        : maskEntryAddress(entry.respondentAddressParts, entry.respondentAddress)
-                      : "Not known / Not stated"}
+                        : maskEntryAddress(
+                            entry.respondentAddressParts,
+                            entry.respondentAddress
+                          )
+                      : "—"}
                   </span>
-                </div>
-                <div className="text-xs tabular-nums">
-                  <span className="text-brand-muted">Contact: </span>
-                  <span className="text-brand-navy">
+                </p>
+              </div>
+
+              {/* Contact */}
+              <div className="pt-3 border-t border-brand-rule/80">
+                <span className={FIELD_LABEL_CLASS}>Contact</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1 inline-flex items-center gap-1.5 tabular-nums`}>
+                  {!revealed && entry.respondentContact && (
+                    <Lock className="w-3.5 h-3.5 text-brand-muted shrink-0" aria-hidden="true" />
+                  )}
+                  <span>
                     {revealed
                       ? entry.respondentContact || "—"
                       : maskContact(entry.respondentContact)}
                   </span>
-                </div>
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* 5. Incident Details Card */}
+          <section className={`${CARD_CLASS} p-5 sm:p-6 space-y-5`}>
+            <h2 className={SECTION_TITLE_CLASS}>Incident Details</h2>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
+              <div>
+                <span className={FIELD_LABEL_CLASS}>Date &amp; Time</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1.5`}>
+                  {formatReadableDate(entry.incidentDate)} ·{" "}
+                  {formatReadableTime(entry.incidentTime)}
+                </p>
+              </div>
+
+              <div>
+                <span className={FIELD_LABEL_CLASS}>Nature of Complaint</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1.5`}>{entry.natureOfComplaint}</p>
+              </div>
+
+              <div>
+                <span className={FIELD_LABEL_CLASS}>Location Zone</span>
+                <p className={`${FIELD_VALUE_CLASS} mt-1.5`}>{entry.locationZone}</p>
               </div>
             </div>
 
-            {/* Incident Metadata Strip */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 border border-brand-rule divide-y sm:divide-y-0 sm:divide-x divide-brand-rule bg-brand-gray">
-              <div className="p-3.5">
-                <span className="swiss-label block">Date & Time of Incident</span>
-                <span className="tabular-nums text-sm font-bold text-brand-navy mt-1 block tabular-nums">
-                  {entry.incidentDate} · {entry.incidentTime}
-                </span>
-              </div>
-              <div className="p-3.5">
-                <span className="swiss-label block">Nature of Complaint</span>
-                <span className="text-sm font-bold text-brand-navy mt-1 block">
-                  {entry.natureOfComplaint}
-                </span>
-              </div>
-              <div className="p-3.5">
-                <span className="swiss-label block">Location Zone</span>
-                <span className="text-xs font-semibold text-brand-navy mt-1 block">
-                  {entry.locationZone}
-                </span>
-              </div>
-            </div>
-
-            <div>
-              <span className="swiss-label block mb-1">Place of Incident</span>
-              <p className="text-sm font-medium text-brand-navy p-3 border border-brand-rule bg-white">
+            <div className="pt-4 border-t border-brand-rule/80">
+              <span className={FIELD_LABEL_CLASS}>Place of Incident</span>
+              <p
+                className={`${FIELD_VALUE_CLASS} mt-1.5 no-print`}
+                title={entry.placeOfIncident}
+              >
+                {deduplicatedPlace}
+              </p>
+              <p className={`${FIELD_VALUE_CLASS} mt-1.5 hidden print-only`}>
                 {entry.placeOfIncident}
               </p>
             </div>
+          </section>
 
-            {/* Statement of Complaint */}
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <span className="swiss-label text-brand-navy">Statement of Complaint</span>
-                <span className="tabular-nums text-[10px] text-brand-muted">
-                  Encoded by: {entry.encodedBy}
-                </span>
+          {/* 6. Statement of Complaint Card */}
+          <section className={`${CARD_CLASS} p-5 sm:p-6 space-y-4`}>
+            <h2 className={SECTION_TITLE_CLASS}>Statement of Complaint</h2>
+
+            {/* Pending Verification / OCR Notice at Top of Statement Card */}
+            {entry.verificationStatus === "Pending Verification" && (
+              <div className="no-print rounded-md bg-amber-50 border border-amber-200 p-4 space-y-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertTriangle
+                    className="w-4 h-4 text-amber-600 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  />
+                  <div>
+                    <p className="text-xs font-semibold text-amber-900">
+                      Pending Verification · Excluded from dashboards and hotspot map
+                    </p>
+                    <p className="text-xs text-amber-800/90 mt-0.5 leading-relaxed">
+                      Compare every OCR-extracted field against the physical handwritten blotter
+                      sheet before confirming verification.
+                    </p>
+                  </div>
+                </div>
+
+                {canVerify ? (
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
+                    <label className="flex items-center gap-2 text-xs font-medium text-brand-navy cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={verifyChecked}
+                        onChange={(e) => setVerifyChecked(e.target.checked)}
+                        className="accent-brand-navy"
+                      />
+                      I have verified all extracted fields against the physical handwritten Blotter
+                      Form.
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!verifyChecked}
+                      onClick={handleVerify}
+                      className="h-8 px-3.5 rounded-md bg-brand-navy hover:bg-brand-royal disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      Mark as Verified
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-xs font-medium text-amber-900">
+                    Awaiting verification by a Desk Officer or the Barangay Captain.
+                  </p>
+                )}
               </div>
-              <div className="p-4 border border-brand-rule bg-white text-sm leading-relaxed text-brand-navy whitespace-pre-wrap min-h-[120px]">
-                {entry.statementOfComplaint}
-              </div>
+            )}
+
+            <div className="text-[15px] leading-7 text-brand-navy whitespace-pre-wrap max-w-prose">
+              {entry.statementOfComplaint}
             </div>
 
             {/* Attached Physical Form Scan (if uploaded) */}
             {entry.scanImageDataUrl && (
-              <div className="no-print">
-                <span className="swiss-label block mb-2">Attached Physical Form Scan</span>
-                <div className="border border-brand-rule p-2 bg-brand-gray">
+              <div className="no-print pt-2">
+                <span className={`${FIELD_LABEL_CLASS} mb-2`}>Attached Physical Form Scan</span>
+                <div className="border border-brand-rule rounded-md p-2 bg-brand-gray/40">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={entry.scanImageDataUrl}
                     alt="Scanned physical blotter form"
-                    className="max-h-72 mx-auto"
+                    className="max-h-72 mx-auto rounded"
                   />
                 </div>
               </div>
             )}
 
-            {/* Print-Only Signature & Endorsement Footer */}
-            <div className="hidden print-only pt-8 mt-8 border-t border-black">
-              <div className="grid grid-cols-2 gap-10 text-xs">
-                <div>
-                  <p className="font-bold uppercase mb-10">Certified True Digital Extract:</p>
-                  <div className="border-t border-black pt-1">
-                    <p className="font-bold">{entry.encodedBy}</p>
-                    <p>Desk Officer / Encoder · Barangay Malamig</p>
-                  </div>
-                </div>
-                <div>
-                  <p className="font-bold uppercase mb-10">Noted By:</p>
-                  <div className="border-t border-black pt-1">
-                    <p className="font-bold">PB {BARANGAY_INFO.punongBarangay}</p>
-                    <p>Punong Barangay · Barangay Malamig, Mandaluyong</p>
-                  </div>
+            {/* Muted Footer */}
+            <footer className="pt-3 border-t border-brand-rule/80 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-muted">
+              <span>Encoded by: {entry.encodedBy}</span>
+              <span>Encoded on {formatReadableDate(entry.dateFiled)}</span>
+            </footer>
+          </section>
+
+          {/* Print-Only Signature & Endorsement Footer */}
+          <div className="hidden print-only pt-8 mt-8 border-t border-black">
+            <div className="grid grid-cols-2 gap-10 text-xs">
+              <div>
+                <p className="font-bold uppercase mb-10">Certified True Digital Extract:</p>
+                <div className="border-t border-black pt-1">
+                  <p className="font-bold">{entry.encodedBy}</p>
+                  <p>Desk Officer / Encoder · Barangay Malamig</p>
                 </div>
               </div>
-              {entry.triageTrack === "PNP Endorsement" && (
-                <p className="mt-6 text-[11px] tabular-nums">
-                  PNP Endorsement Reference · PNP Mandaluyong Hotline: {BARANGAY_INFO.pnpHotline}
-                </p>
-              )}
+              <div>
+                <p className="font-bold uppercase mb-10">Noted By:</p>
+                <div className="border-t border-black pt-1">
+                  <p className="font-bold">PB {BARANGAY_INFO.punongBarangay}</p>
+                  <p>Punong Barangay · Barangay Malamig, Mandaluyong</p>
+                </div>
+              </div>
             </div>
+            {entry.triageTrack === "PNP Endorsement" && (
+              <p className="mt-6 text-[11px] tabular-nums">
+                PNP Endorsement Reference · PNP Mandaluyong Hotline: {BARANGAY_INFO.pnpHotline}
+              </p>
+            )}
           </div>
         </article>
 
-        {/* Right 4 Cols: Related Repeat Matches & Case Timeline (Hidden on Print) */}
-        <aside className="lg:col-span-4 space-y-6 no-print">
-          {/* Repeat Respondent Cross-Link Box */}
-          {relatedMatches.length > 0 && (
-            <div className="swiss-grid-card p-5 border-t-4 border-t-[#DC2626] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="swiss-label text-[#DC2626]">Related Prior Records</span>
-                <ShieldAlert className="w-4 h-4 text-[#DC2626]" />
-              </div>
-              <p className="text-xs text-brand-muted">
-                {relatedMatches.length} other blotter{" "}
-                {relatedMatches.length === 1 ? "entry" : "entries"} matched respondent{" "}
-                <strong className="text-brand-navy">{entry.respondentName}</strong>:
-              </p>
-              <div className="divide-y divide-brand-rule">
-                {relatedMatches.map(({ entry: other }) => (
-                  <Link
-                    key={other.id}
-                    href={`/blotter/${other.id}`}
-                    className="py-2.5 flex items-center justify-between gap-2 hover:bg-brand-gray px-1 transition-colors"
-                  >
-                    <div className="min-w-0">
-                      <p className="tabular-nums text-xs font-bold text-brand-navy">
-                        {other.entryNo}
-                      </p>
-                      <p className="text-[11px] text-brand-muted truncate">
-                        {other.dateFiled} · {other.natureOfComplaint}
-                      </p>
-                    </div>
-                    <StatusBadge status={other.status} />
-                  </Link>
-                ))}
-              </div>
-            </div>
-          )}
+        {/* 7. Sticky Right Sidebar (~35% -> 4/12 cols, Hidden on Print) */}
+        <aside className="lg:col-span-4 lg:sticky lg:top-24 space-y-4 no-print min-w-0">
+          {/* Desktop Tabbed Panel (Case Timeline | Add Update | Related Prior) */}
+          <div className={`hidden lg:block ${CARD_CLASS} overflow-hidden`}>
+            <div
+              role="tablist"
+              aria-label="Case activity and tools"
+              className="flex border-b border-brand-rule bg-slate-50"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === "timeline"}
+                onClick={() => setActiveTab("timeline")}
+                className={`flex-1 px-3 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                  effectiveTab === "timeline"
+                    ? "border-brand-navy text-brand-navy bg-white"
+                    : "border-transparent text-brand-muted hover:text-brand-navy"
+                }`}
+              >
+                <History className="w-3.5 h-3.5 shrink-0" />
+                <span>Timeline</span>
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] tabular-nums">
+                  {mergedTimeline.length}
+                </span>
+              </button>
 
-          {/* Append-Only Triage & Addendum Form */}
-          {entry.status !== "Voided" && can(activeRole, "update_status") && (
-            <form onSubmit={handleAddUpdate} className="swiss-grid-card p-5 space-y-3 border-t-4 border-t-brand-royal">
-              <div>
-                <span className="swiss-label text-brand-royal">Append-Only Case Log</span>
-                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                  Add Update / Addendum
-                </h2>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3">
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-brand-muted mb-1">
-                    Update Type
-                  </label>
-                  <select
-                    value={updateType}
-                    onChange={(e) =>
-                      setUpdateType(e.target.value as CaseUpdate["updateType"])
-                    }
-                    className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
-                  >
-                    {updateTypeOptions.map((t) => (
-                      <option key={t} value={t}>
-                        {UPDATE_TYPE_LABELS[t]}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-brand-muted mb-1">
-                    Update Case Status (Optional)
-                  </label>
-                  <select
-                    value={newStatus}
-                    onChange={(e) => setNewStatus(e.target.value as CaseStatus | "")}
-                    className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
-                  >
-                    <option value="">Keep Current ({entry.status})</option>
-                    {statusOptions.map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {newStatus === "Referred External" && (
-                  <div>
-                    <label
-                      htmlFor="referral-target"
-                      className="block text-[11px] font-bold uppercase text-brand-muted mb-1"
-                    >
-                      Referred to
-                    </label>
-                    <select
-                      id="referral-target"
-                      value={referralTarget}
-                      onChange={(e) => setReferralTarget(e.target.value)}
-                      className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
-                    >
-                      {ADJACENT_BARANGAYS.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                <div>
-                  <label className="block text-[11px] font-bold uppercase text-brand-muted mb-1">
-                    Notes / Resolution Details
-                  </label>
-                  <textarea
-                    required
-                    rows={3}
-                    value={notes}
-                    onChange={(e) => setNotes(e.target.value)}
-                    placeholder="Record hearing outcome, patrol dispatch note, or correction addendum..."
-                    className="w-full p-2.5 bg-white border border-brand-rule text-xs leading-relaxed focus:outline-none focus:border-brand-royal"
-                  />
-                </div>
-              </div>
+              {canAddUpdate && (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={effectiveTab === "addendum"}
+                  onClick={() => setActiveTab("addendum")}
+                  className={`flex-1 px-3 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                    effectiveTab === "addendum"
+                      ? "border-brand-navy text-brand-navy bg-white"
+                      : "border-transparent text-brand-muted hover:text-brand-navy"
+                  }`}
+                >
+                  <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Add Update</span>
+                </button>
+              )}
 
               <button
-                type="submit"
-                className="w-full h-9 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-1.5 transition-colors"
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === "related"}
+                onClick={() => setActiveTab("related")}
+                className={`flex-1 px-3 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                  effectiveTab === "related"
+                    ? "border-brand-navy text-brand-navy bg-white"
+                    : "border-transparent text-brand-muted hover:text-brand-navy"
+                }`}
               >
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                Append to Case Timeline
+                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <span>Related</span>
+                {relatedMatches.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-bold tabular-nums">
+                    {relatedMatches.length}
+                  </span>
+                )}
               </button>
-            </form>
-          )}
-
-          {/* Status & referral history (append-only) */}
-          <div className="swiss-grid-card p-5 space-y-3">
-            <div className="pb-2 border-b border-brand-rule">
-              <span className="swiss-label">Append-only</span>
-              <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                Status & Referral History
-              </h2>
             </div>
-            {(entry.statusHistory?.length ?? 0) === 0 ? (
-              <p className="text-xs text-brand-muted">
-                No status or referral changes recorded since encoding. Current status:{" "}
-                <strong className="text-brand-navy">{entry.status}</strong>.
-              </p>
-            ) : (
-              <ol className="space-y-3">
-                {[...(entry.statusHistory ?? [])].reverse().map((h) => (
-                  <li key={h.id} className="pl-3 border-l-2 border-brand-navy space-y-0.5">
-                    <p className="text-xs font-bold text-brand-navy">
-                      {h.kind === "status"
-                        ? "Status"
-                        : h.kind === "track"
-                        ? "Triage track"
-                        : "Referral"}
-                      : {h.from} → {h.to}
-                    </p>
-                    {h.referredTo && (
-                      <p className="text-xs text-brand-navy">Referred to: {h.referredTo}</p>
-                    )}
-                    <p className="text-xs text-brand-muted">Reason: {h.reason}</p>
-                    <p className="text-[10px] text-brand-muted tabular-nums">
-                      {h.actor} ({ROLE_META[h.role].short}) ·{" "}
-                      {h.timestamp.replace("T", " ").slice(0, 16)}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            )}
+
+            <div className="p-5 max-h-[calc(100vh-16rem)] overflow-y-auto">
+              {effectiveTab === "timeline" && timelinePanel}
+              {effectiveTab === "addendum" && addendumPanel}
+              {effectiveTab === "related" && relatedPanel}
+            </div>
           </div>
 
-          {/* Corrections to a locked entry (Captain only) */}
-          {can(activeRole, "correct") && entry.status !== "Voided" && (
-            <form
-              onSubmit={handleCorrect}
-              className="swiss-grid-card p-5 space-y-3 border-t-4 border-t-brand-royal"
-            >
-              <div>
-                <span className="swiss-label text-brand-royal">Captain only</span>
-                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                  Correct Locked Entry
+          {/* Tablet & Mobile Stacked Sections (Exact Order: Timeline → Addendum Form → Related Records) */}
+          <div className="lg:hidden space-y-4">
+            <section className={`${CARD_CLASS} p-5 space-y-4`}>
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-brand-rule">
+                <h2 className={`${SECTION_TITLE_CLASS} inline-flex items-center gap-2`}>
+                  <Clock className="w-4 h-4 text-brand-royal" />
+                  Case Timeline
                 </h2>
-                <p className="text-[11px] text-brand-muted mt-1 leading-relaxed">
-                  A written reason is required. The previous value is kept in the correction history and the change is audited.
-                </p>
+                <span className="text-xs text-brand-muted tabular-nums">
+                  {mergedTimeline.length} {mergedTimeline.length === 1 ? "event" : "events"}
+                </span>
               </div>
+              {timelinePanel}
+            </section>
 
-              {!entry.isLocked ? (
-                <p className="text-xs text-brand-muted">
-                  This entry is not locked yet. Corrections apply to locked entries only.
-                </p>
-              ) : (
-                <>
-                  <div>
-                    <label
-                      htmlFor="corr-field"
-                      className="block text-[11px] font-bold uppercase text-brand-muted mb-1"
-                    >
-                      Field to correct
-                    </label>
-                    <select
-                      id="corr-field"
-                      value={corrField}
-                      onChange={(e) => {
-                        setCorrField(e.target.value as CorrectableField);
-                        setCorrValue("");
-                      }}
-                      className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
-                    >
-                      {(Object.keys(CORRECTABLE_FIELDS) as CorrectableField[]).map((f) => (
-                        <option key={f} value={f}>
-                          {CORRECTABLE_FIELDS[f]}
-                        </option>
-                      ))}
-                    </select>
-                    <p className="text-[11px] text-brand-muted mt-1">
-                      Current value: <strong className="text-brand-navy">{String(entry[corrField])}</strong>
-                    </p>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="corr-value"
-                      className="block text-[11px] font-bold uppercase text-brand-muted mb-1"
-                    >
-                      Corrected value
-                    </label>
-                    {correctionOptions ? (
-                      <select
-                        id="corr-value"
-                        value={corrValue}
-                        onChange={(e) => setCorrValue(e.target.value)}
-                        className="w-full h-9 px-2.5 bg-white border border-brand-rule text-xs font-medium"
-                      >
-                        <option value="" disabled>
-                          Select from the list...
-                        </option>
-                        {correctionOptions.map((o) => (
-                          <option key={o} value={o}>
-                            {o}
-                          </option>
-                        ))}
-                      </select>
-                    ) : (
-                      <textarea
-                        id="corr-value"
-                        rows={corrField === "statementOfComplaint" ? 4 : 2}
-                        value={corrValue}
-                        onChange={(e) => setCorrValue(e.target.value)}
-                        className="w-full p-2.5 bg-white border border-brand-rule text-xs leading-relaxed"
-                      />
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="corr-reason"
-                      className="block text-[11px] font-bold uppercase text-brand-muted mb-1"
-                    >
-                      Reason for correction <span className="text-[#DC2626]">*</span>
-                    </label>
-                    <textarea
-                      id="corr-reason"
-                      rows={2}
-                      value={corrReason}
-                      onChange={(e) => setCorrReason(e.target.value)}
-                      placeholder="e.g., Spelling differs from the paper form (Book 2, p. 5)"
-                      className="w-full p-2.5 bg-white border border-brand-rule text-xs leading-relaxed"
-                    />
-                  </div>
-
-                  {corrError && (
-                    <p role="alert" className="text-xs font-semibold text-[#DC2626]">
-                      {corrError}
-                    </p>
-                  )}
-
-                  <button
-                    type="submit"
-                    className="w-full h-9 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors"
-                  >
-                    Apply correction
-                  </button>
-                </>
-              )}
-            </form>
-          )}
-
-          {/* Correction history (previous values are kept) */}
-          {(entry.corrections?.length ?? 0) > 0 && (
-            <div className="swiss-grid-card p-5 space-y-3">
-              <div className="pb-2 border-b border-brand-rule">
-                <span className="swiss-label">Corrected</span>
-                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                  Correction History
-                </h2>
-              </div>
-              <ol className="space-y-3">
-                {[...(entry.corrections ?? [])].reverse().map((c) => (
-                  <li key={c.id} className="pl-3 border-l-2 border-brand-royal space-y-0.5">
-                    <p className="text-xs font-bold text-brand-navy">{c.fieldLabel}</p>
-                    <p className="text-xs text-brand-muted break-words">
-                      Previous: <span className="text-brand-navy">{c.previousValue}</span>
-                    </p>
-                    <p className="text-xs text-brand-muted break-words">
-                      Now: <span className="text-brand-navy">{c.newValue}</span>
-                    </p>
-                    <p className="text-xs text-brand-muted">Reason: {c.reason}</p>
-                    <p className="text-[10px] text-brand-muted tabular-nums">
-                      {c.actor} ({ROLE_META[c.role].short}) ·{" "}
-                      {c.timestamp.replace("T", " ").slice(0, 16)}
-                    </p>
-                  </li>
-                ))}
-              </ol>
-            </div>
-          )}
-
-          {/* Case History Timeline */}
-          <div className="swiss-grid-card p-5 space-y-4">
-            <div className="pb-2 border-b border-brand-rule flex items-center justify-between">
-              <span className="swiss-label">Case Timeline</span>
-              <span className="tabular-nums text-[11px] text-brand-muted">
-                {entry.updates.length} events
-              </span>
-            </div>
-
-            <div className="space-y-4">
-              {[...entry.updates].reverse().map((u) => (
-                <div
-                  key={u.id}
-                  className="pl-3 border-l-2 border-brand-royal space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="tabular-nums text-[10px] font-bold uppercase text-brand-navy">
-                      {u.updateType.replace("_", " ")}
-                    </span>
-                    <span className="tabular-nums text-[10px] text-brand-muted tabular-nums">
-                      {u.timestamp.slice(0, 10)}
-                    </span>
-                  </div>
-                  <p className="text-xs text-brand-navy leading-relaxed">{u.notes}</p>
-                  <p className="text-[10px] text-brand-muted">By: {u.author}</p>
+            {canAddUpdate && (
+              <section className={`${CARD_CLASS} p-5 space-y-4`}>
+                <div className="pb-3 border-b border-brand-rule">
+                  <h2 className={SECTION_TITLE_CLASS}>Add Update / Addendum</h2>
                 </div>
-              ))}
-            </div>
+                {addendumPanel}
+              </section>
+            )}
+
+            <section
+              ref={relatedSectionRef}
+              id="related-prior-records"
+              className={`${CARD_CLASS} p-5 space-y-4`}
+            >
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-brand-rule">
+                <h2 className={SECTION_TITLE_CLASS}>Related Prior Records</h2>
+                {relatedMatches.length > 0 && (
+                  <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs font-semibold tabular-nums">
+                    {relatedMatches.length}
+                  </span>
+                )}
+              </div>
+              {relatedPanel}
+            </section>
           </div>
+
+          {/* Captain Tools (Collapsed Accordion when Locked; Single Muted Line when Unlocked) */}
+          {captainToolsSection}
         </aside>
       </div>
 
-      {/* Admin Void Modal (Captain Only) */}
+      {/* Admin Void Confirmation Modal (Captain Only) */}
       {showVoidModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
           <div
@@ -925,23 +1480,24 @@ export default function BlotterDetailPage() {
           />
           <form
             onSubmit={handleConfirmVoid}
-            className="relative bg-white w-full max-w-md border-t-4 border-t-[#DC2626] border border-brand-rule p-6 space-y-4 z-10"
+            className="relative bg-white w-full max-w-md rounded-lg border-t-4 border-t-[#DC2626] border border-brand-rule p-6 space-y-4 z-10 shadow-xl"
           >
             <div className="flex items-start gap-2.5">
               <AlertTriangle className="w-5 h-5 text-[#DC2626] shrink-0 mt-0.5" />
               <div>
-                <h3 className="font-display text-base font-bold text-brand-navy">
+                <h3 className="font-display text-base font-semibold text-brand-navy">
                   Approve Admin Void — {entry.entryNo}
                 </h3>
-                <p className="text-xs text-brand-muted mt-1">
+                <p className="text-xs text-brand-muted mt-1 leading-relaxed">
                   Records are never permanently deleted. Voiding marks the blotter as{" "}
-                  <strong>Voided</strong>, excludes it from analytics, and writes your reason to the RA 10173 Audit Log.
+                  <strong>Voided</strong>, excludes it from analytics, and writes your reason to
+                  the RA 10173 Audit Log.
                 </p>
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-brand-navy mb-1">
+              <label className={`${FIELD_LABEL_CLASS} mb-1.5`}>
                 Documented Reason for Voiding <span className="text-[#DC2626]">*</span>
               </label>
               <textarea
@@ -950,7 +1506,7 @@ export default function BlotterDetailPage() {
                 value={voidReason}
                 onChange={(e) => setVoidReason(e.target.value)}
                 placeholder="e.g., Duplicate encoding of Book 2, p. 11"
-                className="w-full p-2.5 border border-brand-rule text-xs focus:outline-none focus:border-[#DC2626]"
+                className="w-full p-2.5 rounded-md border border-brand-rule text-xs text-brand-navy focus:outline-none focus:border-[#DC2626]"
               />
             </div>
 
@@ -958,13 +1514,13 @@ export default function BlotterDetailPage() {
               <button
                 type="button"
                 onClick={() => setShowVoidModal(false)}
-                className="h-9 px-4 bg-white border border-brand-rule text-xs font-bold uppercase text-brand-muted"
+                className="h-9 px-4 rounded-md bg-white hover:bg-brand-gray border border-brand-rule text-xs font-semibold text-brand-muted"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="h-9 px-4 bg-[#DC2626] hover:bg-[#991B1B] text-white text-xs font-bold uppercase tracking-wider"
+                className="h-9 px-4 rounded-md bg-[#DC2626] hover:bg-[#991B1B] text-white text-xs font-semibold transition-colors"
               >
                 Confirm Admin Void
               </button>
