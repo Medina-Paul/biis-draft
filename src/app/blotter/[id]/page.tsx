@@ -46,8 +46,6 @@ import {
   maskEntryAddress,
   maskAge,
   maskContact,
-  REVEAL_REASONS,
-  type RevealReason,
 } from "@/lib/privacy";
 import type { CaseStatus, CaseUpdate } from "@/lib/types";
 
@@ -135,9 +133,8 @@ export default function BlotterDetailPage() {
   const [notes, setNotes] = useState("");
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState("");
-  // Sensitive fields stay masked until revealed for this record, with an audited reason.
+  // Sensitive fields stay masked until revealed for this record (logged to audit trail).
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
-  const [revealReason, setRevealReason] = useState<RevealReason>(REVEAL_REASONS[0]);
   const [verifyChecked, setVerifyChecked] = useState(false);
   const [referralTarget, setReferralTarget] = useState<string>(ADJACENT_BARANGAYS[0]);
   const [corrField, setCorrField] = useState<CorrectableField>("natureOfComplaint");
@@ -316,7 +313,7 @@ export default function BlotterDetailPage() {
     recordAudit(
       "VIEW_SENSITIVE",
       entry.entryNo,
-      `Revealed contact numbers, addresses and age. Reason: ${revealReason}.`
+      "Revealed masked contact numbers, addresses, and age."
     );
   };
 
@@ -994,30 +991,13 @@ export default function BlotterDetailPage() {
 
               <div className="flex flex-wrap items-center gap-2 shrink-0">
                 {canReveal && !revealed && (
-                  <>
-                    <label className="inline-flex items-center gap-1.5 text-xs text-brand-muted">
-                      <span className="font-medium whitespace-nowrap">Reason for reveal</span>
-                      <select
-                        aria-label="Reason for reveal"
-                        value={revealReason}
-                        onChange={(e) => setRevealReason(e.target.value as RevealReason)}
-                        className="h-8 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
-                      >
-                        {REVEAL_REASONS.map((r) => (
-                          <option key={r} value={r}>
-                            {r}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleReveal}
-                      className="h-8 px-3 rounded-md bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-semibold transition-colors"
-                    >
-                      Reveal (Logged)
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={handleReveal}
+                    className="h-8 px-3 rounded-md bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Reveal (Logged)
+                  </button>
                 )}
 
                 {revealed && (
