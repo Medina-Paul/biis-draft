@@ -510,7 +510,7 @@ export default function DashboardPage() {
               </div>
 
               {zoneTop.length === 0 ? (
-                <p className="text-xs text-brand-muted py-3">No in-jurisdiction incidents.</p>
+                <p className="text-xs text-brand-muted py-3">No incidents inside Barangay Malamig.</p>
               ) : (
                 <ol className="divide-y divide-brand-rule/70">
                   {zoneTop.map((z, idx) => {
@@ -650,7 +650,7 @@ export default function DashboardPage() {
         {/* 5. Rule-Based Flags: Threshold Flags */}
         <div className="xl:col-span-4">
           <AnalyticsCard
-            title="Threshold Alerts"
+            title="High-Activity Areas"
             subtitle={`${settings.threshold.count}+ incidents in one zone within ${settings.threshold.days} days`}
             meta={`${thresholdFlags.length} active`}
           >
@@ -862,7 +862,7 @@ export default function DashboardPage() {
             href="/blotter"
             className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-royal hover:text-brand-navy transition-colors no-print"
           >
-            Open Full Registry ({allEntries.length})
+            Open All Records ({allEntries.length})
             <ArrowUpRight className="w-3.5 h-3.5" />
           </Link>
         </div>
@@ -932,7 +932,7 @@ export default function DashboardPage() {
                           }`}
                           title={
                             entry.isUnidentified
-                              ? `${entry.respondentName} — Unidentified suspect`
+                              ? `${entry.respondentName} — Unknown person`
                               : entry.respondentName
                           }
                         >
@@ -940,7 +940,7 @@ export default function DashboardPage() {
                         </div>
                         {entry.isUnidentified ? (
                           <span className="text-[11px] text-brand-muted/85 leading-tight">
-                            Unidentified
+                            Unknown Person
                           </span>
                         ) : isRepeat ? (
                           <span
@@ -1042,7 +1042,7 @@ export default function DashboardPage() {
                         </p>
                         {entry.isUnidentified ? (
                           <span className="block text-[11px] text-brand-muted/85 mt-0.5">
-                            Unidentified
+                            Unknown Person
                           </span>
                         ) : isRepeat ? (
                           <span className="mt-1 inline-flex items-center px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-semibold leading-none">

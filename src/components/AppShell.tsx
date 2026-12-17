@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutGrid,
   FilePlus2,
@@ -22,7 +22,7 @@ import { ROLE_META, useBiis } from "./BiisProvider";
 import { AccessRestricted } from "./AccessRestricted";
 import { IdleSessionGuard } from "./IdleSessionGuard";
 import { authClient } from "@/lib/auth/client";
-import { can, routeCapability, type Capability } from "@/lib/permissions";
+import { can, defaultHomeRoute, routeCapability, type Capability } from "@/lib/permissions";
 
 interface NavItem {
   label: string;
@@ -33,9 +33,9 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { label: "Overview", href: "/", icon: LayoutGrid },
+  { label: "Overview", href: "/", icon: LayoutGrid, capability: "overview" },
   { label: "Encode Blotter", href: "/blotter/new", icon: FilePlus2, capability: "encode" },
-  { label: "Blotter Registry", href: "/blotter", icon: FolderSearch, capability: "registry" },
+  { label: "Blotter Records", href: "/blotter", icon: FolderSearch, capability: "registry" },
   { label: "Hotspot Map", href: "/heatmap", icon: MapPin, requiresHeatmap: true, capability: "heatmap" },
   { label: "Admin", href: "/admin", icon: ShieldCheck, capability: "admin" },
 ];
@@ -44,7 +44,7 @@ function getPageTitle(pathname: string) {
   if (pathname === "/") return "Overview";
   if (pathname === "/blotter/new") return "Encode Blotter";
   if (pathname.startsWith("/blotter/")) return "Blotter Record";
-  if (pathname === "/blotter") return "Blotter Registry";
+  if (pathname === "/blotter") return "Blotter Records";
   if (pathname === "/heatmap") return "Hotspot Map";
   if (pathname === "/admin") return "Administration";
   return "BIIS";
@@ -52,6 +52,7 @@ function getPageTitle(pathname: string) {
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { settings, activeRole, currentUser, signOut, recordAudit, hydrated } = useBiis();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -101,6 +102,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const visibleNavItems = NAV_ITEMS.filter(
     (item) => !item.capability || can(activeRole, item.capability)
   );
+
+  // Non-Captain roles visiting root "/" automatically land on their own home page
+  useEffect(() => {
+    if (!hydrated || !currentUser) return;
+    if (pathname === "/" && !can(activeRole, "overview")) {
+      router.replace(defaultHomeRoute(activeRole));
+    }
+  }, [hydrated, currentUser, pathname, activeRole, router]);
   const [clock, setClock] = useState<string>("");
 
   useEffect(() => {
@@ -312,7 +321,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
         {/* Main Workspace */}
         <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1440px] w-full mx-auto">
-          {!hydrated ? (
+          {!hydrated || (pathname === "/" && currentUser && !can(activeRole, "overview")) ? (
             <div className="swiss-grid-card p-8 text-xs text-brand-muted">Loading workspace...</div>
           ) : routeAllowed ? (
             children

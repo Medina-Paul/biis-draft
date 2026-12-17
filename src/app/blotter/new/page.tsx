@@ -29,7 +29,7 @@ import {
   type AddressErrors,
   type AddressFormState,
 } from "@/lib/address";
-import { findPotentialMatches } from "@/lib/fuzzy-match";
+import { findPotentialMatches, nameSimilarity } from "@/lib/fuzzy-match";
 import {
   ADJACENT_BARANGAYS,
   BARANGAY_INFO,
@@ -136,6 +136,45 @@ export default function EncodeBlotterPage() {
   const pendingMatchesCount = potentialMatches.filter((m) =>
     ["Active", "Under Mediation", "CFA Issued"].includes(m.entry.status)
   ).length;
+
+  // Same-incident detection against open/pending records (prevents duplicate blotters)
+  const sameIncidentMatches = useMemo(() => {
+    const openEntries = entries.filter(
+      (e) =>
+        e.status !== "Voided" &&
+        (["Active", "Under Mediation"].includes(e.status) ||
+          e.verificationStatus === "Pending Verification")
+    );
+    const results: Array<{ entry: (typeof openEntries)[number]; reasons: string[] }> = [];
+    for (const e of openEntries) {
+      const reasons: string[] = [];
+      if (
+        !isUnidentified &&
+        respondentName.trim().length >= 3 &&
+        !e.isUnidentified &&
+        nameSimilarity(respondentName, e.respondentName) >= 0.55
+      ) {
+        reasons.push("Same respondent");
+      }
+      if (
+        complainantName.trim().length >= 3 &&
+        nameSimilarity(complainantName, e.complainantName) >= 0.55
+      ) {
+        reasons.push("Same complainant");
+      }
+      if (incidentDate && e.incidentDate === incidentDate) {
+        if (natureOfComplaint && e.natureOfComplaint === natureOfComplaint) {
+          reasons.push("Same date & complaint");
+        } else if (locationZone && e.locationZone === locationZone) {
+          reasons.push("Same date & area");
+        }
+      }
+      if (reasons.length > 0) {
+        results.push({ entry: e, reasons });
+      }
+    }
+    return results.slice(0, 4);
+  }, [entries, isUnidentified, respondentName, complainantName, incidentDate, natureOfComplaint, locationZone]);
 
   const handleToggleUnidentified = (checked: boolean) => {
     setIsUnidentified(checked);
@@ -1082,7 +1121,7 @@ export default function EncodeBlotterPage() {
 
                   <div className="sm:col-span-6">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Case Triage Track
+                      Handled By
                     </label>
                     <select
                       disabled={!withinJurisdiction}
@@ -1115,6 +1154,51 @@ export default function EncodeBlotterPage() {
                   </div>
                 </div>
               </div>
+
+              {sameIncidentMatches.length > 0 && (
+                <div className="p-4 rounded-lg bg-amber-50 border border-amber-300 space-y-3">
+                  <div>
+                    <p className="text-xs font-bold text-amber-900">
+                      Possible same incident found in an open record
+                    </p>
+                    <p className="text-xs text-amber-800 mt-0.5 leading-relaxed">
+                      If this is follow-up information for an existing pending/active incident (e.g.,
+                      plate number or new witness detail), open that record to add{" "}
+                      <strong>Supplementary Info</strong> instead of creating a new blotter.
+                    </p>
+                  </div>
+                  <div className="space-y-2">
+                    {sameIncidentMatches.map(({ entry: match, reasons }) => (
+                      <div
+                        key={match.id}
+                        className="p-3 rounded-md bg-white border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                      >
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <span className="font-bold text-brand-navy tabular-nums">
+                              {match.entryNo}
+                            </span>
+                            <span className="text-brand-muted">{match.incidentDate}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold">
+                              {reasons.join(" · ")}
+                            </span>
+                          </div>
+                          <p className="text-xs text-brand-navy mt-1 truncate">
+                            {match.complainantName} vs. {match.respondentName} —{" "}
+                            <span className="text-brand-muted">{match.natureOfComplaint}</span>
+                          </p>
+                        </div>
+                        <Link
+                          href={`/blotter/${match.id}?tab=supplementary`}
+                          className="shrink-0 h-8 px-3 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                        >
+                          Yes, same incident — Add Info
+                        </Link>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
 
               {validationError && (
                 <div className="p-3.5 bg-[#FEF2F2] border border-[#DC2626] text-xs font-semibold text-[#991B1B]">

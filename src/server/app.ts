@@ -938,6 +938,70 @@ export const app = new Elysia({ prefix: "/api" })
     }
   )
 
+  // Blotters: add supplementary info (Desk Officer & Captain; preserves original details & entry number)
+  .post(
+    "/blotters/:id/supplementary",
+    async ({ params, body, set }) => {
+      const authz = await requireCapability(
+        "supplementary_info",
+        `POST /api/blotters/${params.id}/supplementary`
+      );
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+      const { profile } = authz;
+
+      const trimmedNotes = body.notes.trim();
+      if (!trimmedNotes) {
+        set.status = 400;
+        return { ok: false, error: "Supplementary info text is required." };
+      }
+
+      const rows = await db
+        .select()
+        .from(schema.blotterEntries)
+        .where(eq(schema.blotterEntries.id, params.id))
+        .limit(1);
+      const target = rows[0];
+      if (!target) {
+        set.status = 404;
+        return { ok: false, error: "Blotter record not found." };
+      }
+      if (target.status === "Voided") {
+        set.status = 400;
+        return { ok: false, error: "Cannot add supplementary info to a voided record." };
+      }
+
+      const nowIso = new Date().toISOString();
+      const update: CaseUpdate = {
+        id: `${target.entryNo}-supp-${Date.now()}`,
+        timestamp: nowIso,
+        author: profile.fullName,
+        authorRole: profile.role,
+        updateType: "supplementary_info",
+        notes: trimmedNotes,
+      };
+      await db.insert(schema.caseUpdates).values({ ...update, entryId: target.id });
+
+      const audit = await writeAuditLog({
+        actor: profile.fullName,
+        actorId: profile.userId,
+        role: profile.role,
+        action: "ADD_SUPPLEMENTARY",
+        entityId: target.entryNo,
+        details: `Added supplementary info to ${target.entryNo}: ${trimmedNotes.slice(0, 140)}`,
+      });
+
+      return { ok: true, update, audit };
+    },
+    {
+      body: t.Object({
+        notes: t.String(),
+      }),
+    }
+  )
+
   // Blotters: Captain-only correction of locked entry
   .post(
     "/blotters/:id/corrections",

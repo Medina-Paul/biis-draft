@@ -116,6 +116,7 @@ export default function BlotterDetailPage() {
     activeRole,
     lockEntry,
     addCaseUpdate,
+    addSupplementaryInfo,
     voidEntry,
     verifyEntry,
     correctEntry,
@@ -128,9 +129,14 @@ export default function BlotterDetailPage() {
   );
 
   const [updateType, setUpdateType] =
-    useState<CaseUpdate["updateType"]>("lupon_hearing");
+    useState<Exclude<CaseUpdate["updateType"], "admin_void">>("status_change");
   const [newStatus, setNewStatus] = useState<CaseStatus | "">("");
   const [notes, setNotes] = useState("");
+  const [suppNotes, setSuppNotes] = useState("");
+  const [suppSaving, setSuppSaving] = useState(false);
+  const [suppError, setSuppError] = useState<string | null>(null);
+  const [suppSaved, setSuppSaved] = useState(false);
+  const [suppHighlighted, setSuppHighlighted] = useState(false);
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   // Sensitive fields stay masked until revealed for this record (logged to audit trail).
@@ -151,6 +157,20 @@ export default function BlotterDetailPage() {
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
   const mobileActionsRef = useRef<HTMLDivElement | null>(null);
   const relatedSectionRef = useRef<HTMLDivElement | null>(null);
+  const suppSectionRef = useRef<HTMLElement | null>(null);
+  const suppTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.get("tab") === "supplementary") {
+      setSuppHighlighted(true);
+      window.setTimeout(() => {
+        suppSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        suppTextareaRef.current?.focus();
+      }, 150);
+    }
+  }, [params.id]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -200,7 +220,9 @@ export default function BlotterDetailPage() {
 
     for (const u of entry.updates) {
       const label =
-        u.updateType === "lupon_hearing"
+        u.updateType === "supplementary_info"
+          ? "Supplementary Info"
+          : u.updateType === "lupon_hearing"
           ? "Lupon Hearing"
           : u.updateType === "status_change"
           ? "Status Update"
@@ -208,9 +230,11 @@ export default function BlotterDetailPage() {
           ? "Endorsement"
           : u.updateType === "admin_void"
           ? "Admin Void"
-          : "Addendum";
+          : "Follow-Up Note";
       const badgeClass =
-        u.updateType === "admin_void"
+        u.updateType === "supplementary_info"
+          ? "bg-emerald-50 text-emerald-700"
+          : u.updateType === "admin_void"
           ? "bg-rose-50 text-rose-700"
           : u.updateType === "endorsement"
           ? "bg-amber-50 text-amber-800"
@@ -232,7 +256,7 @@ export default function BlotterDetailPage() {
         h.kind === "status"
           ? "Status Change"
           : h.kind === "track"
-          ? "Triage Track"
+          ? "Handled By"
           : "Referral";
       items.push({
         id: `hist-${h.id}`,
@@ -284,7 +308,7 @@ export default function BlotterDetailPage() {
           className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md bg-brand-navy text-white text-xs font-semibold"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Registry
+          Back to Records
         </Link>
       </div>
     );
@@ -296,15 +320,26 @@ export default function BlotterDetailPage() {
   const canLock = !entry.isLocked && entry.status !== "Voided" && can(activeRole, "lock");
   const canVoid = can(activeRole, "void") && entry.status !== "Voided";
   const canAddUpdate = entry.status !== "Voided" && can(activeRole, "update_status");
+  const canAddSupplementary =
+    entry.status !== "Voided" && can(activeRole, "supplementary_info");
   const canCorrect = can(activeRole, "correct") && entry.status !== "Voided";
   const statusOptions = allowedStatusChanges(activeRole);
   const updateTypeOptions = allowedUpdateTypes(activeRole);
+  const effectiveUpdateType: Exclude<CaseUpdate["updateType"], "admin_void"> =
+    updateTypeOptions.includes(updateType)
+      ? updateType
+      : updateTypeOptions[0] ?? "status_change";
+
+  const supplementaryUpdates = entry.updates.filter(
+    (u) => u.updateType === "supplementary_info"
+  );
 
   const UPDATE_TYPE_LABELS: Record<CaseUpdate["updateType"], string> = {
+    supplementary_info: "Supplementary Info (Follow-Up Detail)",
     lupon_hearing: "Lupon Hearing / Mediation Note",
-    status_change: "Status / Triage Update",
+    status_change: "Status Update",
     endorsement: "PNP / External Endorsement Note",
-    addendum: "Post-Lock Narrative Addendum",
+    addendum: "Follow-Up Note",
     admin_void: "Admin Void",
   };
 
@@ -340,7 +375,7 @@ export default function BlotterDetailPage() {
         ? "PNP Mandaluyong Station"
         : undefined;
     addCaseUpdate(entry.id, {
-      updateType,
+      updateType: effectiveUpdateType,
       notes,
       newStatus: chosenStatus,
       referredTo,
@@ -348,6 +383,26 @@ export default function BlotterDetailPage() {
     setNotes("");
     setNewStatus("");
     setActiveTab("timeline");
+  };
+
+  const handleAddSupplementary = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSuppError(null);
+    setSuppSaved(false);
+    if (!suppNotes.trim()) {
+      setSuppError("Enter the additional information before saving.");
+      return;
+    }
+    setSuppSaving(true);
+    const ok = await addSupplementaryInfo(entry.id, suppNotes.trim());
+    setSuppSaving(false);
+    if (!ok) {
+      setSuppError("Could not save supplementary info. Please try again.");
+      return;
+    }
+    setSuppNotes("");
+    setSuppSaved(true);
+    setSuppHighlighted(false);
   };
 
   // Captain-only correction of a locked entry. The previous value stays in the history.
@@ -402,7 +457,7 @@ export default function BlotterDetailPage() {
     : "Barangay Malamig Resident";
 
   const respondentResidencyLabel = entry.isUnidentified
-    ? "Unidentified Suspect"
+    ? "Unknown Person"
     : entry.respondentIsResident
     ? "Barangay Malamig Resident"
     : "Non-Resident (Outside Venue)";
@@ -472,8 +527,10 @@ export default function BlotterDetailPage() {
         <div>
           <label className={`${FIELD_LABEL_CLASS} mb-1.5`}>Update Type</label>
           <select
-            value={updateType}
-            onChange={(e) => setUpdateType(e.target.value as CaseUpdate["updateType"])}
+            value={effectiveUpdateType}
+            onChange={(e) =>
+              setUpdateType(e.target.value as Exclude<CaseUpdate["updateType"], "admin_void">)
+            }
             className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
           >
             {updateTypeOptions.map((t) => (
@@ -734,7 +791,7 @@ export default function BlotterDetailPage() {
           className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-muted hover:text-brand-navy transition-colors"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
-          Back to Registry
+          Back to Records
         </Link>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -923,7 +980,7 @@ export default function BlotterDetailPage() {
                 )}
 
                 <span
-                  title={`Triage track: ${entry.triageTrack}`}
+                  title={`Handled by: ${entry.triageTrack}`}
                   className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
                 >
                   {entry.triageTrack}
@@ -956,7 +1013,7 @@ export default function BlotterDetailPage() {
                 {entry.isLocked ? (
                   <>
                     <Lock className="w-3 h-3" aria-hidden="true" />
-                    Locked (Append-Only)
+                    Locked Record
                   </>
                 ) : (
                   "Open Draft"
@@ -1306,6 +1363,106 @@ export default function BlotterDetailPage() {
               <span>Encoded on {formatReadableDate(entry.dateFiled)}</span>
             </footer>
           </section>
+
+          {/* 6b. Supplementary Info Card (Follow-Up Details without altering original blotter) */}
+          {(supplementaryUpdates.length > 0 || canAddSupplementary) && (
+            <section
+              ref={suppSectionRef}
+              id="supplementary-info"
+              className={`${CARD_CLASS} p-5 sm:p-6 space-y-4 ${
+                suppHighlighted ? "ring-2 ring-amber-400 border-amber-300" : ""
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className={SECTION_TITLE_CLASS}>Supplementary Information</h2>
+                  <p className="text-xs text-brand-muted mt-0.5">
+                    Follow-up details added to this incident without changing the original blotter or creating a new entry number.
+                  </p>
+                </div>
+                {supplementaryUpdates.length > 0 && (
+                  <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold tabular-nums">
+                    {supplementaryUpdates.length}{" "}
+                    {supplementaryUpdates.length === 1 ? "addition" : "additions"}
+                  </span>
+                )}
+              </div>
+
+              {suppHighlighted && (
+                <div className="no-print rounded-md bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-xs text-amber-900">
+                  <strong>Same incident confirmed:</strong> Add the new follow-up details below. Your name and timestamp will be recorded automatically.
+                </div>
+              )}
+
+              {supplementaryUpdates.length > 0 && (
+                <ol className="space-y-2.5">
+                  {supplementaryUpdates.map((item) => (
+                    <li
+                      key={item.id}
+                      className="rounded-md bg-emerald-50/50 border border-emerald-200/80 px-3.5 py-3 space-y-1.5"
+                    >
+                      <p className="text-sm text-brand-navy leading-relaxed whitespace-pre-wrap break-words">
+                        {item.notes}
+                      </p>
+                      <p className="text-[11px] text-brand-muted">
+                        Added by <strong className="text-brand-navy">{item.author}</strong> ·{" "}
+                        {formatTimelineTimestamp(item.timestamp)}
+                      </p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+
+              {canAddSupplementary && (
+                <form onSubmit={handleAddSupplementary} className="no-print space-y-3 pt-1">
+                  <div>
+                    <label htmlFor="supp-notes" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
+                      Add Supplementary Info
+                    </label>
+                    <textarea
+                      ref={suppTextareaRef}
+                      id="supp-notes"
+                      rows={3}
+                      value={suppNotes}
+                      onChange={(e) => {
+                        setSuppNotes(e.target.value);
+                        if (suppSaved) setSuppSaved(false);
+                        if (suppError) setSuppError(null);
+                      }}
+                      placeholder="e.g., Plate number ABC 1234 provided by complainant, witness name, or additional incident detail..."
+                      className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed focus:outline-none focus:border-brand-royal"
+                    />
+                  </div>
+
+                  {suppError && (
+                    <p role="alert" className="text-xs font-semibold text-[#DC2626]">
+                      {suppError}
+                    </p>
+                  )}
+
+                  {suppSaved && (
+                    <p className="text-xs font-semibold text-emerald-700">
+                      Supplementary info saved and recorded in the audit log.
+                    </p>
+                  )}
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-brand-muted">
+                      Original details stay locked. Logged with your name and timestamp.
+                    </span>
+                    <button
+                      type="submit"
+                      disabled={suppSaving || !suppNotes.trim()}
+                      className="h-9 px-4 rounded-md bg-brand-navy hover:bg-brand-royal disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <FilePlus2 className="w-3.5 h-3.5" />
+                      {suppSaving ? "Saving..." : "Save Supplementary Info"}
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          )}
 
           {/* Print-Only Signature & Endorsement Footer */}
           <div className="hidden print-only pt-8 mt-8 border-t border-black">

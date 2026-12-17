@@ -4,6 +4,7 @@ import React, { useEffect, useRef } from "react";
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
 import { ROLE_META, useBiis } from "./BiisProvider";
+import { defaultHomeRoute } from "@/lib/permissions";
 
 /**
  * Shown when the active role may not open a page or record.
@@ -47,10 +48,10 @@ export function AccessRestricted({
         {note ? ` ${note}` : ""} The attempt was recorded in the audit trail.
       </p>
       <Link
-        href="/"
+        href={defaultHomeRoute(activeRole)}
         className="inline-flex items-center gap-2 px-4 py-2.5 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors"
       >
-        Return to Overview
+        Return to Home
       </Link>
     </div>
   );

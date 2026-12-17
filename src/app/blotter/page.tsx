@@ -348,7 +348,7 @@ function RegistryContent() {
       <section className="swiss-grid-card p-5 border-t-4 border-t-brand-royal space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-brand-rule">
           <h1 className="font-display text-xl font-bold text-brand-navy flex flex-wrap items-baseline gap-2">
-            <span>Blotter Registry</span>
+            <span>Blotter Records</span>
             <span className="text-sm font-normal text-brand-muted tabular-nums">
               ({filtered.length} of {entries.length})
             </span>
@@ -433,7 +433,7 @@ function RegistryContent() {
             </select>
 
             <select
-              aria-label="Filter by Triage Track"
+              aria-label="Filter by Handled By"
               value={trackFilter}
               onChange={(e) => {
                 setTrackFilter(e.target.value);
@@ -441,7 +441,7 @@ function RegistryContent() {
               }}
               className="h-10 px-3 xl:w-[152px] bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
             >
-              <option value="ALL">All Triage Tracks</option>
+              <option value="ALL">All Handlers</option>
               {tracks.map((t) => (
                 <option key={t} value={t}>
                   {t}
@@ -467,7 +467,7 @@ function RegistryContent() {
             </select>
 
             <select
-              aria-label="Filter by Jurisdiction"
+              aria-label="Filter by Area"
               value={jurisdictionFilter}
               onChange={(e) => {
                 setJurisdictionFilter(e.target.value);
@@ -475,9 +475,9 @@ function RegistryContent() {
               }}
               className="h-10 px-3 xl:w-[162px] bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
             >
-              <option value="ALL">All Jurisdictions</option>
-              <option value="IN">Resident (Brgy. Malamig)</option>
-              <option value="OUT">Non-Resident (Referred)</option>
+              <option value="ALL">All Areas</option>
+              <option value="IN">Inside Brgy. Malamig</option>
+              <option value="OUT">Outside Brgy. Malamig</option>
             </select>
 
             {hasFilters && (
@@ -587,7 +587,7 @@ function RegistryContent() {
 
             <div>
               <p className="font-bold uppercase tracking-wider text-[10px] text-brand-navy mb-2">
-                Triage Tracks &amp; Row Indicators
+                Handlers &amp; Row Indicators
               </p>
               <ul className="space-y-1.5 text-brand-muted">
                 <li>
@@ -600,7 +600,7 @@ function RegistryContent() {
                 </li>
                 <li>
                   <strong className="text-rose-700">• Endorsed to PNP:</strong> Severe offense or
-                  unidentified suspect routed to PNP Mandaluyong.
+                  unknown person routed to PNP Mandaluyong.
                 </li>
                 <li>
                   <strong className="text-slate-700">• External Referral:</strong> Non-resident
@@ -658,9 +658,9 @@ function RegistryContent() {
                 );
                 const respondentLoc = entry.isUnidentified
                   ? {
-                      shortText: "Unidentified (PNP)",
+                      shortText: "Unknown Person (PNP)",
                       isMaskedOnly: false,
-                      tooltip: "Unidentified suspect — endorsed to PNP Mandaluyong",
+                      tooltip: "Unknown person — endorsed to PNP Mandaluyong",
                     }
                   : formatDisplayAddress(
                       entry.respondentAddressParts,
@@ -870,9 +870,9 @@ function RegistryContent() {
                 const repeatCount = repeatMap.get(entry.id) ?? 0;
                 const respondentLoc = entry.isUnidentified
                   ? {
-                      shortText: "Unidentified (PNP)",
+                      shortText: "Unknown Person (PNP)",
                       isMaskedOnly: false,
-                      tooltip: "Unidentified suspect — endorsed to PNP Mandaluyong",
+                      tooltip: "Unknown person — endorsed to PNP Mandaluyong",
                     }
                   : formatDisplayAddress(
                       entry.respondentAddressParts,
@@ -1090,7 +1090,7 @@ export default function BlotterRegistryPage() {
     <Suspense
       fallback={
         <div className="swiss-grid-card p-8 tabular-nums text-xs text-brand-muted">
-          Loading Barangay Malamig Blotter Registry...
+          Loading Barangay Malamig Blotter Records...
         </div>
       }
     >

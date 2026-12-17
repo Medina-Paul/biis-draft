@@ -225,6 +225,11 @@ const AUDIT_ACTION_MAP: Record<
     category: "edit",
     description: "Appended a hearing note, addendum, or status update.",
   },
+  ADD_SUPPLEMENTARY: {
+    label: "Supplementary info",
+    category: "edit",
+    description: "Added follow-up information to an existing blotter without changing original details.",
+  },
   CORRECTION: {
     label: "Correction",
     category: "edit",

@@ -126,6 +126,7 @@ interface BiisContextValue {
       referredTo?: string;
     }
   ) => Promise<void>;
+  addSupplementaryInfo: (id: string, notes: string) => Promise<{ ok: boolean; error?: string }>;
   voidEntry: (id: string, reason: string) => Promise<void>;
   verifyEntry: (id: string) => Promise<void>;
   toggleSetting: (key: "heatmapEnabled" | "ocrEnabled") => Promise<void>;
@@ -343,6 +344,26 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
     appendAudit(data.audit);
   };
 
+  const addSupplementaryInfo = async (
+    id: string,
+    notes: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await fetch(`/api/blotters/${encodeURIComponent(id)}/supplementary`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ notes }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Could not add supplementary info." };
+    }
+    setEntries((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, updates: [...e.updates, data.update] } : e))
+    );
+    appendAudit(data.audit);
+    return { ok: true };
+  };
+
   const voidEntry = async (id: string, reason: string) => {
     const res = await fetch(`/api/blotters/${encodeURIComponent(id)}/void`, {
       method: "POST",
@@ -497,6 +518,7 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
         addEntry,
         lockEntry,
         addCaseUpdate,
+        addSupplementaryInfo,
         voidEntry,
         verifyEntry,
         toggleSetting,

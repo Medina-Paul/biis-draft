@@ -6,6 +6,8 @@ import { useSearchParams } from "next/navigation";
 import { Lock, ShieldCheck, AlertCircle, Loader2, Eye, EyeOff, CheckCircle2, Mail } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
+import { defaultHomeRoute } from "@/lib/permissions";
+import type { UserRole } from "@/lib/types";
 
 function getSafeRedirect(raw: string | null): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
@@ -88,7 +90,11 @@ function LoginForm() {
 
       // Verify the user has an active BIIS staff profile before entering the workspace
       const meRes = await fetch("/api/me", { cache: "no-store" });
-      const meData = (await meRes.json()) as { ok?: boolean; error?: string };
+      const meData = (await meRes.json()) as {
+        ok?: boolean;
+        error?: string;
+        user?: { role: UserRole };
+      };
 
       if (!meRes.ok || !meData.ok) {
         await authClient.signOut();
@@ -106,7 +112,11 @@ function LoginForm() {
         body: JSON.stringify({ event: "LOGIN_SUCCESS", email: cleanEmail }),
       }).catch(() => {});
 
-      window.location.href = redirectTo;
+      const target =
+        redirectTo === "/" && meData.user?.role
+          ? defaultHomeRoute(meData.user.role)
+          : redirectTo;
+      window.location.href = target;
     } catch (err) {
       fetch("/api/auth-events", {
         method: "POST",

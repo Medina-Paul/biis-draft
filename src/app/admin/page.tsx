@@ -29,10 +29,11 @@ import type { StaffProfile, UserRole } from "@/lib/types";
 type AdminTab = "staff" | "activity" | "settings";
 
 const PERMISSION_ROWS: { label: string; cap: Capability }[] = [
-  { label: "Full overview (names & watchlist)", cap: "overview_full" },
+  { label: "Overview dashboard", cap: "overview" },
   { label: "Encode blotter & OCR", cap: "encode" },
   { label: "Verify OCR records", cap: "verify" },
-  { label: "Blotter registry & details", cap: "registry" },
+  { label: "Blotter records & details", cap: "registry" },
+  { label: "Add supplementary info", cap: "supplementary_info" },
   { label: "Reveal masked contacts", cap: "reveal" },
   { label: "Update case status", cap: "update_status" },
   { label: "Hotspot map", cap: "heatmap" },

@@ -21,7 +21,13 @@ export interface CaseUpdate {
   timestamp: string;
   author: string;
   authorRole: UserRole;
-  updateType: "status_change" | "lupon_hearing" | "endorsement" | "addendum" | "admin_void";
+  updateType:
+    | "status_change"
+    | "lupon_hearing"
+    | "endorsement"
+    | "addendum"
+    | "supplementary_info"
+    | "admin_void";
   notes: string;
 }
 
@@ -146,7 +152,8 @@ export interface AuditLogEntry {
     | "USER_UPDATED"
     | "USER_DEACTIVATED"
     | "PASSWORD_CHANGED"
-    | "SNAPSHOT_EXPORT";
+    | "SNAPSHOT_EXPORT"
+    | "ADD_SUPPLEMENTARY";
   entityId: string;
   details: string;
 }
