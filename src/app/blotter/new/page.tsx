@@ -895,7 +895,7 @@ export default function EncodeBlotterPage() {
                               : ""}
                           </p>
                           <p className="text-xs text-[#7F1D1D] mt-0.5">
-                            Matched via fuzzy search against existing Barangay Malamig blotter history. For desk officer verification only (no automatic merging).
+                            Matched by similar name against existing Barangay Malamig blotter history. For desk officer verification only (no automatic merging).
                           </p>
                         </div>
                       </div>

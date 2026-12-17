@@ -297,7 +297,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Menu className="w-5 h-5" />
             </button>
             <h2 className="font-display text-sm sm:text-base font-bold text-brand-navy truncate">
-              {pathname === "/" && currentUser && !can(activeRole, "overview") ? "" : pageTitle}
+              {pathname === "/" && (!hydrated || !can(activeRole, "overview")) ? "" : pageTitle}
             </h2>
           </div>
 

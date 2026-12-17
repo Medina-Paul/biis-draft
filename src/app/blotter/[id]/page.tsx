@@ -1598,13 +1598,13 @@ export default function BlotterDetailPage() {
                 role="tab"
                 aria-selected={effectiveTab === "timeline"}
                 onClick={() => setActiveTab("timeline")}
-                className={`flex-1 px-2 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
+                className={`flex-1 min-w-0 px-1.5 py-3 text-[11px] xl:text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
                   effectiveTab === "timeline"
                     ? "border-brand-navy text-brand-navy bg-white"
                     : "border-transparent text-brand-muted hover:text-brand-navy"
                 }`}
               >
-                <History className="w-3.5 h-3.5 shrink-0" />
+                <History className="hidden xl:block w-3.5 h-3.5 shrink-0" />
                 <span>Timeline</span>
                 <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] tabular-nums shrink-0">
                   {mergedTimeline.length}
@@ -1617,13 +1617,13 @@ export default function BlotterDetailPage() {
                   role="tab"
                   aria-selected={effectiveTab === "addendum"}
                   onClick={() => setActiveTab("addendum")}
-                  className={`flex-1 px-2 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
+                  className={`flex-1 min-w-0 px-1.5 py-3 text-[11px] xl:text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
                     effectiveTab === "addendum"
                       ? "border-brand-navy text-brand-navy bg-white"
                       : "border-transparent text-brand-muted hover:text-brand-navy"
                   }`}
                 >
-                  <FilePlus2 className="w-3.5 h-3.5 shrink-0" />
+                  <FilePlus2 className="hidden xl:block w-3.5 h-3.5 shrink-0" />
                   <span>Add Update</span>
                 </button>
               )}
@@ -1633,13 +1633,13 @@ export default function BlotterDetailPage() {
                 role="tab"
                 aria-selected={effectiveTab === "related"}
                 onClick={() => setActiveTab("related")}
-                className={`flex-1 px-2 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
+                className={`flex-1 min-w-0 px-1.5 py-3 text-[11px] xl:text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
                   effectiveTab === "related"
                     ? "border-brand-navy text-brand-navy bg-white"
                     : "border-transparent text-brand-muted hover:text-brand-navy"
                 }`}
               >
-                <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                <ShieldAlert className="hidden xl:block w-3.5 h-3.5 shrink-0" />
                 <span>Related</span>
                 {relatedMatches.length > 0 && (
                   <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-bold tabular-nums shrink-0">
