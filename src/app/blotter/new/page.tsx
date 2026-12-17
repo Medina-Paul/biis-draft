@@ -460,55 +460,46 @@ export default function EncodeBlotterPage() {
   return (
     <div className="w-full space-y-6">
       {/* Top Mode Banner */}
-      <section className="swiss-grid-card w-full p-5 border-t-4 border-t-brand-royal flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="tabular-nums text-xs font-bold px-2 py-0.5 bg-brand-navy text-white">
-              {nextEntryNumber}
-            </span>
-            <span className="swiss-label">1:1 Physical Form Mirror</span>
-          </div>
-          <h1 className="font-display text-xl font-bold text-brand-navy mt-1">
-            Encode Barangay Malamig Physical Blotter Form
+      <section className="swiss-grid-card w-full p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <h1 className="font-display text-xl font-bold text-brand-navy">
+            Encode Blotter
           </h1>
-          <p className="text-xs text-brand-muted mt-0.5">
-            Transcribe from the completed physical spiral blotter sheet in exact top-to-bottom order.
-          </p>
-          <p className="text-xs font-semibold text-brand-navy mt-1">
-            Direct entry (fallback): if the scan is unreadable, encode directly from the paper form.
-          </p>
+          <span className="tabular-nums text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-brand-navy">
+            {nextEntryNumber}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={() => setOcrMode(false)}
-            className={`h-9 px-3.5 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors ${
+            className={`h-9 px-3.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
               !ocrMode
                 ? "bg-brand-navy text-white border-brand-navy"
                 : "bg-white text-brand-muted border-brand-rule hover:text-brand-navy"
             }`}
           >
             <FileText className="w-3.5 h-3.5" />
-            Direct entry (fallback)
+            Manual Entry
           </button>
 
           {settings.ocrEnabled ? (
             <button
               type="button"
               onClick={() => setOcrMode(true)}
-              className={`h-9 px-3.5 text-xs font-bold uppercase tracking-wider border inline-flex items-center gap-1.5 transition-colors ${
+              className={`h-9 px-3.5 rounded-md text-xs font-semibold border inline-flex items-center gap-1.5 transition-colors ${
                 ocrMode
                   ? "bg-brand-royal text-white border-brand-royal"
                   : "bg-white text-brand-royal border-brand-royal hover:bg-brand-gray"
               }`}
             >
               <ScanLine className="w-3.5 h-3.5" />
-              Scan Form (OCR Assist)
+              Scan Form (OCR)
             </button>
           ) : (
-            <span className="h-9 px-3 text-[11px] tabular-nums uppercase bg-brand-gray text-brand-muted border border-brand-rule inline-flex items-center">
-              OCR Disabled by Admin
+            <span className="h-9 px-3 rounded-md text-xs bg-brand-gray text-brand-muted border border-brand-rule inline-flex items-center">
+              OCR Off
             </span>
           )}
         </div>
@@ -520,12 +511,9 @@ export default function EncodeBlotterPage() {
         {ocrMode && (
           <aside className="lg:col-span-5 swiss-grid-card p-5 flex flex-col gap-4 lg:sticky lg:top-20 lg:self-start border-t-4 border-t-brand-royal">
             <div className="flex items-center justify-between pb-3 border-b border-brand-rule">
-              <div>
-                <span className="swiss-label text-brand-royal">Human-in-the-Loop OCR</span>
-                <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-                  Physical Blotter Scan Viewer
-                </h2>
-              </div>
+              <h2 className="font-display text-base font-bold text-brand-navy">
+                Blotter Scan Viewer
+              </h2>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -535,7 +523,7 @@ export default function EncodeBlotterPage() {
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
-                <span className="tabular-nums text-[11px] px-1.5 tabular-nums">
+                <span className="tabular-nums text-[11px] px-1.5">
                   {Math.round(ocrZoom * 100)}%
                 </span>
                 <button
@@ -549,22 +537,10 @@ export default function EncodeBlotterPage() {
               </div>
             </div>
 
-            <div className="p-3 bg-brand-gray border border-brand-rule text-xs text-brand-navy">
-              <p className="font-bold uppercase tracking-wider text-[11px]">
-                Image quality tips before scanning
-              </p>
-              <ul className="mt-1.5 list-disc pl-4 space-y-0.5 text-brand-muted">
-                <li>Good, even lighting</li>
-                <li>Lay the page flat</li>
-                <li>Keep the full page in frame</li>
-                <li>Avoid glare and shadows</li>
-              </ul>
-            </div>
-
             <div className="flex flex-wrap items-center gap-2">
-              <label className="cursor-pointer h-9 px-3 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5">
+              <label className="cursor-pointer h-9 px-3 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center gap-1.5">
                 <Upload className="w-3.5 h-3.5" />
-                {scanUploading ? "Uploading..." : "Upload Photo of Form"}
+                {scanUploading ? "Uploading..." : "Upload Photo"}
                 <input
                   type="file"
                   accept="image/*"

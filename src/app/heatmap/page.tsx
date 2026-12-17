@@ -172,17 +172,12 @@ export default function HotspotMapPage() {
       {/* Header & Filter Bar */}
       <section className="bg-white border border-brand-rule rounded-lg p-5 sm:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-4 border-b border-brand-rule">
-          <div className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
-              Anonymized Area Counts · Zero Personal Names Displayed
+          <h1 className="font-display text-xl font-bold text-brand-navy flex flex-wrap items-baseline gap-2 min-w-0">
+            <span>Hotspot Map</span>
+            <span className="text-sm font-normal text-brand-muted tabular-nums">
+              ({filteredEntries.length} incidents)
             </span>
-            <h1 className="font-display text-xl font-bold text-brand-navy mt-1 flex flex-wrap items-baseline gap-2">
-              <span>{BARANGAY_INFO.name} Blotter Hotspot Map</span>
-              <span className="text-sm font-normal text-brand-muted tabular-nums">
-                ({filteredEntries.length} in-jurisdiction blotters)
-              </span>
-            </h1>
-          </div>
+          </h1>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <span className="text-xs text-brand-muted tabular-nums mr-1" role="status">

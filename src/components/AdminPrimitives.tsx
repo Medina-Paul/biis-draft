@@ -5,7 +5,7 @@ import { AlertTriangle, CheckCircle2, Info, Lock } from "lucide-react";
 import type { AuditLogEntry } from "@/lib/types";
 
 interface AdminCardProps {
-  category: string;
+  category?: string;
   title: string;
   subtitle?: string;
   rightSlot?: React.ReactNode;
@@ -14,8 +14,7 @@ interface AdminCardProps {
 }
 
 /**
- * Shared card shell matching Overview, Blotter Registry, Record Detail, and Hotspot Map:
- * white background, 1px light border, 8px radius, 24px padding, uniform header & divider.
+ * Shared card shell matching Overview, Blotter Registry, Record Detail, and Hotspot Map.
  */
 export function AdminCard({
   category,
@@ -27,13 +26,15 @@ export function AdminCard({
 }: AdminCardProps) {
   return (
     <section className="bg-white border border-brand-rule rounded-lg overflow-hidden flex flex-col h-full min-w-0">
-      <header className="px-6 pt-6 pb-4 border-b border-brand-rule shrink-0">
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+      <header className="px-6 pt-5 pb-4 border-b border-brand-rule shrink-0">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted leading-none">
-              {category}
-            </span>
-            <h2 className="font-display text-[18px] leading-snug font-semibold text-brand-navy mt-1.5">
+            {category && (
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted leading-none mb-1.5">
+                {category}
+              </span>
+            )}
+            <h2 className="font-display text-[17px] leading-snug font-semibold text-brand-navy">
               {title}
             </h2>
             {subtitle && (

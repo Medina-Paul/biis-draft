@@ -3,7 +3,7 @@
 import React from "react";
 
 interface AnalyticsCardProps {
-  category: string;
+  category?: string;
   title: string;
   subtitle?: string;
   meta?: React.ReactNode;
@@ -11,8 +11,7 @@ interface AnalyticsCardProps {
 }
 
 /**
- * Shared card shell for all six analytics cards on the Overview page:
- * white background, 1px border, 8px radius, 24px padding, uniform header & divider.
+ * Shared card shell for analytics cards on the Overview page.
  */
 export function AnalyticsCard({
   category,
@@ -26,15 +25,17 @@ export function AnalyticsCard({
       <header className="pb-4 border-b border-brand-rule shrink-0">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted leading-none">
-              {category}
-            </span>
-            <h2 className="font-display text-[18px] leading-snug font-semibold text-brand-navy mt-1.5">
+            {category && (
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted leading-none mb-1.5">
+                {category}
+              </span>
+            )}
+            <h2 className="font-display text-[17px] leading-snug font-semibold text-brand-navy">
               {title}
             </h2>
           </div>
           {meta !== undefined && meta !== null && (
-            <span className="shrink-0 text-xs font-medium text-brand-muted tabular-nums mt-4">
+            <span className="shrink-0 text-xs font-medium text-brand-muted tabular-nums mt-0.5">
               {meta}
             </span>
           )}

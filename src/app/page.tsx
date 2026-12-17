@@ -288,18 +288,11 @@ export default function DashboardPage() {
 
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div>
-            <p className="tabular-nums text-[11px] uppercase tracking-[0.16em] text-brand-gold font-bold print:text-black">
-              {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
-            </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight mt-1 print:text-black">
-              Blotter Operations & Monthly Summary
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight print:text-black">
+              Blotter Overview
             </h1>
-            <p className="text-sm text-white/90 mt-1 max-w-2xl print:text-black">
-              Digital record oversight complementing the physical spiral-bound Barangay Malamig Blotter Form.
-              All figures reflect dummy test records for system evaluation.
-            </p>
-            <p className="text-xs font-semibold text-white mt-2 max-w-2xl print:text-black">
-              Decision-support only. Based on verified records. Barangay officials decide on actions.
+            <p className="text-xs text-white/80 mt-1 print:text-black">
+              {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
             </p>
           </div>
 
@@ -341,33 +334,34 @@ export default function DashboardPage() {
         </div>
       </section>
 
-      {/* Verification notice: only Verified records are counted below */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs leading-5 text-brand-muted mb-4">
-        <span>
-          <span className="font-bold text-brand-navy tabular-nums">
-            Pending verification: {pendingVerificationCount}
-          </span>{" "}
-          · Figures below count Verified records only.
-          {!fullView && " Counts-only view for your role."}
-        </span>
-        <span className="tabular-nums" role="status">
-          Last refreshed:{" "}
-          <span className="font-bold text-brand-navy">{formatClock(snapshot.refreshedAt)}</span>{" "}
-          (auto every 60 s)
-        </span>
-        <button
-          type="button"
-          onClick={snapshot.refresh}
-          className="shrink-0 px-2.5 py-1 inline-flex items-center gap-1.5 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-[11px] leading-4 font-bold uppercase tracking-wider"
-        >
-          <RefreshCw className="w-3 h-3" />
-          Refresh
-        </button>
-        {quality.provisional && (
-          <span className="px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-[#FEF6E7] text-[#92400E] border border-[#D97706]">
-            PROVISIONAL · data quality {quality.percent}%
+      {/* Compact status bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-muted">
+        <div className="flex flex-wrap items-center gap-3">
+          {pendingVerificationCount > 0 && (
+            <span className="font-semibold text-brand-navy tabular-nums">
+              {pendingVerificationCount} pending verification
+            </span>
+          )}
+          {!fullView && <span>Counts-only view</span>}
+          {quality.provisional && (
+            <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
+              Provisional ({quality.percent}%)
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-2.5">
+          <span className="tabular-nums" role="status">
+            Updated {formatClock(snapshot.refreshedAt)}
           </span>
-        )}
+          <button
+            type="button"
+            onClick={snapshot.refresh}
+            className="shrink-0 px-2.5 py-1 rounded inline-flex items-center gap-1.5 bg-white hover:bg-brand-gray border border-brand-rule text-brand-navy text-[11px] font-semibold"
+          >
+            <RefreshCw className="w-3 h-3" />
+            Refresh
+          </button>
+        </div>
       </div>
 
       {/* Swiss KPI Matrix (Hairline Divided) */}
@@ -420,14 +414,13 @@ export default function DashboardPage() {
             key={kpi.code}
             className={`p-4 xl:p-5 border-r border-b border-brand-rule border-t-4 ${kpi.accent} flex flex-col justify-between`}
           >
-            <div className="flex items-start justify-between gap-1 min-h-[2rem]">
+            <div className="min-h-[1.5rem]">
               <span className="swiss-label leading-tight">{kpi.label}</span>
-              <span className="tabular-nums text-[10px] text-brand-muted shrink-0">{kpi.code}</span>
             </div>
-            <p className="tabular-nums text-4xl font-bold text-brand-navy tabular-nums mt-3">
+            <p className="tabular-nums text-3xl font-bold text-brand-navy mt-2">
               {String(kpi.value).padStart(2, "0")}
             </p>
-            <p className="text-[11px] text-brand-muted mt-2 leading-tight min-h-[2rem]">
+            <p className="text-[11px] text-brand-muted mt-1.5 leading-tight">
               {kpi.sub}
             </p>
           </div>
@@ -439,9 +432,8 @@ export default function DashboardPage() {
         {/* 1. Distribution: Incidents by Nature of Complaint */}
         <div className={fullView ? "xl:col-span-4" : "xl:col-span-6"}>
           <AnalyticsCard
-            category="Distribution"
-            title="Incidents by Nature of Complaint"
-            meta={`N = ${stats.total}`}
+            title="Incidents by Complaint"
+            meta={`${stats.total} total`}
           >
             {categoryBreakdown.length === 0 ? (
               <p className="text-sm text-brand-muted my-auto text-center py-8">
@@ -486,8 +478,7 @@ export default function DashboardPage() {
         {/* 2. Timeline: Monthly Blotter Volume + Compact Top Incident Zones */}
         <div className={fullView ? "xl:col-span-4" : "xl:col-span-6"}>
           <AnalyticsCard
-            category="Timeline"
-            title="Monthly Blotter Volume"
+            title="Monthly Volume"
             meta={monthlyMetaLabel}
           >
             <VerticalBarChart
@@ -563,9 +554,7 @@ export default function DashboardPage() {
         {fullView && (
           <div className="xl:col-span-4">
             <AnalyticsCard
-              category="Auto-Flag Engine"
               title="Repeat Respondents"
-              subtitle="Fuzzy name clusters flagged for desk officer review (never auto-merged)."
               meta={`${repeatRespondents.length} flagged`}
             >
               {repeatRespondents.length === 0 ? (
@@ -626,10 +615,8 @@ export default function DashboardPage() {
         {/* 4. Pattern: Incidents by Time of Day */}
         <div className="xl:col-span-4">
           <AnalyticsCard
-            category="Pattern"
             title="Incidents by Time of Day"
-            subtitle={`4-hour buckets · ${monthLabel}`}
-            meta={`N = ${scopedEntries.length}`}
+            meta={monthLabel}
           >
             <VerticalBarChart
               items={timeOfDayBarItems}
@@ -663,9 +650,8 @@ export default function DashboardPage() {
         {/* 5. Rule-Based Flags: Threshold Flags */}
         <div className="xl:col-span-4">
           <AnalyticsCard
-            category="Rule-Based Flags"
-            title="Threshold Flags"
-            subtitle={`Rule: ${settings.threshold.count}+ incidents in the same zone within ${settings.threshold.days} days.`}
+            title="Threshold Alerts"
+            subtitle={`${settings.threshold.count}+ incidents in one zone within ${settings.threshold.days} days`}
             meta={`${thresholdFlags.length} active`}
           >
             <div className="flex-1 min-h-0">
@@ -750,7 +736,7 @@ export default function DashboardPage() {
                     Save Rule
                   </button>
                 </div>
-                <p className="text-[11px] text-brand-muted">
+                <p className="text-[11px] text-brand-muted hidden">
                   Changes are written to the audit trail.
                 </p>
               </div>
@@ -761,7 +747,6 @@ export default function DashboardPage() {
         {/* 6. Verified Records: Data Quality */}
         <div className="xl:col-span-4">
           <AnalyticsCard
-            category="Verified Records"
             title="Data Quality"
             meta={`${quality.total} checked`}
           >
@@ -877,12 +862,9 @@ export default function DashboardPage() {
       {fullView && (
       <section className="swiss-grid-card w-full overflow-hidden">
         <div className="px-5 py-4 bg-white border-b border-brand-rule flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div>
-            <span className="swiss-label">Latest Encoded Records</span>
-            <h2 className="font-display text-base font-bold text-brand-navy mt-0.5">
-              Recent Blotter Activity
-            </h2>
-          </div>
+          <h2 className="font-display text-base font-bold text-brand-navy">
+            Recent Blotter Activity
+          </h2>
           <Link
             href="/blotter"
             className="inline-flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-brand-royal hover:text-brand-navy transition-colors no-print"

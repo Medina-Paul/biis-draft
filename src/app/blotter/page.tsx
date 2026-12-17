@@ -347,39 +347,36 @@ function RegistryContent() {
       {/* Toolbar & Filters */}
       <section className="swiss-grid-card p-5 border-t-4 border-t-brand-royal space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-brand-rule">
-          <div>
-            <span className="swiss-label">Potential Match &amp; Record Lookup</span>
-            <h1 className="font-display text-xl font-bold text-brand-navy mt-0.5 flex flex-wrap items-baseline gap-2">
-              <span>Blotter Registry</span>
-              <span className="text-sm font-normal text-brand-muted tabular-nums">
-                ({filtered.length} of {entries.length} records)
-              </span>
-            </h1>
-          </div>
+          <h1 className="font-display text-xl font-bold text-brand-navy flex flex-wrap items-baseline gap-2">
+            <span>Blotter Registry</span>
+            <span className="text-sm font-normal text-brand-muted tabular-nums">
+              ({filtered.length} of {entries.length})
+            </span>
+          </h1>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setShowLegend((v) => !v)}
               aria-expanded={showLegend}
-              className={`h-9 px-3 border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+              className={`h-9 px-3 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
                 showLegend
                   ? "bg-brand-navy text-white border-brand-navy"
                   : "bg-white hover:bg-brand-gray border-brand-rule text-brand-muted hover:text-brand-navy"
               }`}
             >
               <HelpCircle className="w-3.5 h-3.5" />
-              Status &amp; Track Guide
+              Legend
             </button>
 
             {canExport && (
               <button
                 type="button"
                 onClick={handleExport}
-                className="h-9 px-3.5 bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
+                className="h-9 px-3.5 rounded-md bg-white hover:bg-brand-gray border border-brand-navy text-brand-navy text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
               >
                 <Download className="w-3.5 h-3.5" />
-                Export Filtered CSV (Masked)
+                Export CSV
               </button>
             )}
           </div>
@@ -399,7 +396,7 @@ function RegistryContent() {
                 setQuery(e.target.value);
                 setPage(1);
               }}
-              placeholder='Search name (fuzzy: e.g. "Marco De La Cruz", "Denis"), entry #, or keyword...'
+              placeholder="Search name, entry #, or keyword..."
               className="w-full h-10 pl-9 pr-8 bg-brand-gray/70 focus:bg-white border border-brand-rule focus:border-brand-royal text-sm text-brand-navy placeholder:text-brand-muted/80 focus:outline-none transition-colors"
             />
             {query && (
