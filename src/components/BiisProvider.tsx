@@ -114,7 +114,10 @@ interface BiisContextValue {
   staff: StaffProfile[];
   signOut: () => Promise<void>;
   refreshWorkspace: () => Promise<void>;
-  addEntry: (input: NewBlotterInput) => Promise<BlotterEntry | null>;
+  addEntry: (
+    input: NewBlotterInput,
+    opts?: { onDateError?: (message: string) => void }
+  ) => Promise<BlotterEntry | null>;
   lockEntry: (id: string) => Promise<void>;
   addCaseUpdate: (
     id: string,
@@ -258,14 +261,21 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
       .catch(() => {});
   };
 
-  const addEntry = async (input: NewBlotterInput): Promise<BlotterEntry | null> => {
+  const addEntry = async (
+    input: NewBlotterInput,
+    opts?: { onDateError?: (message: string) => void }
+  ): Promise<BlotterEntry | null> => {
     const res = await fetch("/api/blotters", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
     });
     const data = await res.json();
-    if (!res.ok || !data.ok) return null;
+    if (!res.ok || !data.ok) {
+      // The server rejected the dates (for example, the device clock is ahead of Philippine time).
+      if (data?.fieldErrors && typeof data.error === "string") opts?.onDateError?.(data.error);
+      return null;
+    }
     setEntries((prev) => [data.entry, ...prev]);
     appendAudit(data.audit);
     return data.entry as BlotterEntry;

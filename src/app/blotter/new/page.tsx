@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -29,6 +29,7 @@ import {
   type AddressErrors,
   type AddressFormState,
 } from "@/lib/address";
+import { getManilaNow, isValidIsoDate, validateBlotterDates } from "@/lib/blotter-dates";
 import { findPotentialMatches, nameSimilarity } from "@/lib/fuzzy-match";
 import {
   ADJACENT_BARANGAYS,
@@ -57,8 +58,9 @@ export default function EncodeBlotterPage() {
   const router = useRouter();
   const { entries, settings, addEntry, nextEntryNumber } = useBiis();
 
-  // Local calendar date (YYYY-MM-DD), so a record filed today is never "in the future".
-  const today = new Date().toLocaleDateString("en-CA");
+  // Philippine date and time (Asia/Manila), never UTC or the device's own time zone.
+  // Recomputed on every render so it stays correct across midnight.
+  const { date: today, time: nowTime } = getManilaNow();
 
   // Mode: 1:1 manual encoding vs OCR-assisted split screen
   const [ocrMode, setOcrMode] = useState(false);
@@ -102,7 +104,12 @@ export default function EncodeBlotterPage() {
   const [respondentIsResident, setRespondentIsResident] = useState(true);
 
   const [incidentDate, setIncidentDate] = useState(today);
-  const [incidentTime, setIncidentTime] = useState("20:00");
+  // Starts empty and is filled with the current Philippine time after the page loads.
+  // (A fixed 8:00 PM default would be a future time whenever the form is opened earlier in the day.)
+  const [incidentTime, setIncidentTime] = useState("");
+  useEffect(() => {
+    setIncidentTime((prev) => prev || getManilaNow().time);
+  }, []);
   const [placeAddr, setPlaceAddr] = useState<AddressFormState>(emptyAddress);
   // Controlled lists: category and zone must be picked from the dropdowns (no free text).
   const [locationZone, setLocationZone] = useState("");
@@ -328,10 +335,28 @@ export default function EncodeBlotterPage() {
       if (d.statementOfComplaint) setStatementOfComplaint(d.statementOfComplaint);
       setOcrExtractedFlag(true);
       setOcrVerified(false);
-      setOcrNotice({
-        kind: "info",
-        text: `Extracted draft via AI Vision OCR (${data.model}). Please verify every field against the scan.`,
-      });
+      // Extracted dates are checked like typed ones. They are kept as read (never changed)
+      // and flagged under the field so a person can correct them against the paper form.
+      const extractedDateProblems = Object.values(
+        validateBlotterDates({
+          dateFiled: d.dateFiled || dateFiled,
+          incidentDate: d.incidentDate || incidentDate,
+          incidentTime: d.incidentTime || incidentTime,
+        })
+      );
+      if (extractedDateProblems.length > 0) {
+        setOcrNotice({
+          kind: "warn",
+          text: `Extracted draft via AI Vision OCR (${data.model}). Check the dates against the scan: ${extractedDateProblems.join(
+            " "
+          )} The extracted values were kept so you can correct them.`,
+        });
+      } else {
+        setOcrNotice({
+          kind: "info",
+          text: `Extracted draft via AI Vision OCR (${data.model}). Please verify every field against the scan.`,
+        });
+      }
     } catch {
       setOcrNotice({ kind: "warn", text: "Could not reach AI OCR endpoint." });
     } finally {
@@ -368,16 +393,14 @@ export default function EncodeBlotterPage() {
 
   // Inline validation (shown after the first review attempt)
   const errors: Record<string, string> = {};
-  if (!dateFiled) errors.dateFiled = "Filing date is required.";
-  else if (dateFiled > today) errors.dateFiled = "Filing date cannot be in the future.";
+  // Date and time rules (Philippine time), shared with the server.
+  const dateErrors = validateBlotterDates({ dateFiled, incidentDate, incidentTime });
+  if (dateErrors.dateFiled) errors.dateFiled = dateErrors.dateFiled;
   if (duplicateLogbookEntry) {
     errors.logbookRef = `Already used by ${duplicateLogbookEntry.entryNo}. Check page number.`;
   }
-  if (!incidentDate) errors.incidentDate = "Incident date is required.";
-  else if (incidentDate > today) errors.incidentDate = "Incident date cannot be in the future.";
-  else if (dateFiled && incidentDate > dateFiled)
-    errors.incidentDate = "Incident date cannot be after the filing date.";
-  if (!incidentTime) errors.incidentTime = "Incident time is required.";
+  if (dateErrors.incidentDate) errors.incidentDate = dateErrors.incidentDate;
+  if (dateErrors.incidentTime) errors.incidentTime = dateErrors.incidentTime;
   if (!complainantName.trim()) errors.complainantName = "Complainant's full name is required.";
   if (complainantContact.trim() && !PHONE_PATTERN.test(complainantContact.trim()))
     errors.complainantContact = "Use the format 09XX-XXX-XXXX.";
@@ -416,7 +439,12 @@ export default function EncodeBlotterPage() {
   const handleOpenReview = (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitted(true);
-    const problemCount = Object.keys(errors).length;
+    // Re-check against the clock right now (the page may have been open for a while).
+    const freshDateErrors = validateBlotterDates({ dateFiled, incidentDate, incidentTime });
+    const freshDateProblems = Object.keys(freshDateErrors).filter(
+      (key) => !(key in errors)
+    ).length;
+    const problemCount = Object.keys(errors).length + freshDateProblems;
     if (problemCount > 0) {
       setValidationError(
         `Please correct the ${problemCount} field${problemCount === 1 ? "" : "s"} marked in red before review.`
@@ -434,8 +462,20 @@ export default function EncodeBlotterPage() {
 
   const handleConfirmSave = async () => {
     if (saving) return;
+    // Final check against the clock right now, before anything is sent.
+    const finalDateErrors = validateBlotterDates({ dateFiled, incidentDate, incidentTime });
+    const finalDateMessage =
+      finalDateErrors.dateFiled ?? finalDateErrors.incidentDate ?? finalDateErrors.incidentTime;
+    if (finalDateMessage) {
+      // The field messages appear under the inputs on the next render.
+      setSubmitted(true);
+      setValidationError(finalDateMessage);
+      setShowReviewModal(false);
+      return;
+    }
     setSaving(true);
     setSaveError(null);
+    let serverDateMessage: string | null = null;
     const created = await addEntry({
       logbookRef,
       dateFiled,
@@ -472,9 +512,16 @@ export default function EncodeBlotterPage() {
       scanImageDataUrl: scanObjectKey ? undefined : (scanPreviewUrl || undefined),
       scanObjectKey,
       verificationStatus: verificationForSave,
+    }, {
+      onDateError: (message) => {
+        serverDateMessage = message;
+      },
     });
     if (!created) {
-      setSaveError("Could not save blotter record. Verify your connection and permissions, then retry.");
+      setSaveError(
+        serverDateMessage ??
+          "Could not save blotter record. Verify your connection and permissions, then retry."
+      );
       setSaving(false);
       return;
     }
@@ -696,11 +743,13 @@ export default function EncodeBlotterPage() {
                   <div>
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Date <span className="text-[#DC2626]">*</span>
-                      <FieldError show={submitted} message={errors.dateFiled} />
+                      <FieldError show={submitted || dateFiled !== ""} message={errors.dateFiled} />
                     </label>
                     <input
                       type="date"
                       required
+                      max={today}
+                      aria-invalid={errors.dateFiled ? true : undefined}
                       value={dateFiled}
                       onChange={(e) => setDateFiled(e.target.value)}
                       data-ocr={ocrHighlight}
@@ -1016,11 +1065,13 @@ export default function EncodeBlotterPage() {
                       Date of Incident{" "}
                       <span className="font-normal text-brand-muted">(Petsa)</span>{" "}
                       <span className="text-[#DC2626]">*</span>
-                      <FieldError show={submitted} message={errors.incidentDate} />
+                      <FieldError show={submitted || incidentDate !== ""} message={errors.incidentDate} />
                     </label>
                     <input
                       type="date"
                       required
+                      max={isValidIsoDate(dateFiled) && dateFiled < today ? dateFiled : today}
+                      aria-invalid={errors.incidentDate ? true : undefined}
                       value={incidentDate}
                       onChange={(e) => setIncidentDate(e.target.value)}
                       data-ocr={ocrHighlight}
@@ -1032,11 +1083,13 @@ export default function EncodeBlotterPage() {
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Time <span className="font-normal text-brand-muted">(Oras)</span>{" "}
                       <span className="text-[#DC2626]">*</span>
-                      <FieldError show={submitted} message={errors.incidentTime} />
+                      <FieldError show={submitted || incidentTime !== ""} message={errors.incidentTime} />
                     </label>
                     <input
                       type="time"
                       required
+                      max={incidentDate === today ? nowTime : undefined}
+                      aria-invalid={errors.incidentTime ? true : undefined}
                       value={incidentTime}
                       onChange={(e) => setIncidentTime(e.target.value)}
                       data-ocr={ocrHighlight}

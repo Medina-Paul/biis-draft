@@ -17,6 +17,7 @@ import { computeRepeatRespondents } from "@/lib/fuzzy-match";
 import { allowedStatusChanges, can, canViewCase } from "@/lib/permissions";
 import { COMPLAINT_CATEGORIES, getZoneCoords, MALAMIG_ZONES } from "@/lib/malamig-zones";
 import { addressesNeedReview } from "@/lib/address";
+import { validateBlotterDates } from "@/lib/blotter-dates";
 import { CORRECTABLE_FIELDS, type CorrectableField } from "@/lib/corrections";
 import type {
   AddressParts,
@@ -518,6 +519,20 @@ export const app = new Elysia({ prefix: "/api" })
         return { ok: false, error: authz.error };
       }
       const { profile } = authz;
+
+      // Date rules (Philippine time): no future dates or times, and the incident
+      // cannot be later than the filing date. Checked before anything is written.
+      const dateErrors = validateBlotterDates({
+        dateFiled: body.dateFiled,
+        incidentDate: body.incidentDate,
+        incidentTime: body.incidentTime,
+      });
+      const firstDateError =
+        dateErrors.dateFiled ?? dateErrors.incidentDate ?? dateErrors.incidentTime;
+      if (firstDateError) {
+        set.status = 400;
+        return { ok: false, error: firstDateError, fieldErrors: dateErrors };
+      }
 
       const entryNo = await getNextEntryNumberFromDb();
       const id = entryNo.toLowerCase();
