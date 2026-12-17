@@ -209,7 +209,7 @@ function RegistryContent() {
     [allEntries, activeRole]
   );
   const canExport = can(activeRole, "export");
-  const canSeeReviewFlag = can(activeRole, "overview_full"); // Captain
+  const canSeeReviewFlag = can(activeRole, "verify"); // Desk Officer & Captain
   const [query, setQuery] = useState(initialQuery);
   const [statusFilter, setStatusFilter] = useState<string>("ALL");
   const [trackFilter, setTrackFilter] = useState<string>("ALL");
@@ -667,10 +667,15 @@ function RegistryContent() {
                       entry.respondentAddress,
                       "No address"
                     );
+                const addressFlagged = entry.addressNeedsReview !== false;
                 const complainantNeedsReview =
-                  canSeeReviewFlag && Boolean(entry.complainantAddressParts?.streetOther);
+                  canSeeReviewFlag &&
+                  addressFlagged &&
+                  Boolean(entry.complainantAddressParts?.streetOther);
                 const respondentNeedsReview =
-                  canSeeReviewFlag && Boolean(entry.respondentAddressParts?.streetOther);
+                  canSeeReviewFlag &&
+                  addressFlagged &&
+                  Boolean(entry.respondentAddressParts?.streetOther);
                 const placeNeedsReview =
                   canSeeReviewFlag &&
                   (Boolean(entry.placeOfIncidentParts?.streetOther) ||
@@ -880,7 +885,9 @@ function RegistryContent() {
                       "No address"
                     );
                 const respondentNeedsReview =
-                  canSeeReviewFlag && Boolean(entry.respondentAddressParts?.streetOther);
+                  canSeeReviewFlag &&
+                  entry.addressNeedsReview !== false &&
+                  Boolean(entry.respondentAddressParts?.streetOther);
                 const dateOverOneYear = isIncidentMoreThanOneYearOld(
                   entry.incidentDate,
                   entry.dateFiled

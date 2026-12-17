@@ -75,7 +75,7 @@ function recordProblems(e: BlotterEntry): string[] {
   for (const [label, parts] of addressParts) {
     if (!parts) continue; // older records keep their full address string and are not penalised
     if (!parts.street.trim()) problems.push(`${label}: missing street`);
-    else if (parts.streetOther) {
+    else if (parts.streetOther && e.addressNeedsReview !== false) {
       problems.push(`${label}: address needs review`);
       reviewFlagged = true;
     }

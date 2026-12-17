@@ -153,7 +153,8 @@ export interface AuditLogEntry {
     | "USER_DEACTIVATED"
     | "PASSWORD_CHANGED"
     | "SNAPSHOT_EXPORT"
-    | "ADD_SUPPLEMENTARY";
+    | "ADD_SUPPLEMENTARY"
+    | "CONFIRM_ADDRESS";
   entityId: string;
   details: string;
 }

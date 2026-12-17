@@ -93,7 +93,8 @@ export function getPrimaryStatusMeta(entry: BlotterEntry): PrimaryStatusMeta {
         label: "CFA Issued",
         pillClass: "bg-rose-50 text-rose-700",
         dotClass: "bg-rose-600",
-        description: "Certificate to File Action issued for court/prosecutor filing.",
+        description:
+          "Certificate to File Action — mediation did not settle; complainant may elevate the case to court or prosecutor.",
       };
     case "Referred External":
       return {
@@ -140,7 +141,7 @@ export function getTrackMeta(track: TriageTrack): TrackSublabelMeta {
         label: "Lupon",
         textClass: "text-brand-muted",
         dotClass: "bg-brand-navy/55",
-        description: "Katarungang Pambarangay mediation track.",
+        description: "Handled by Lupon Tagapamayapa (barangay mediation committee).",
       };
     case "Bantay Bayan":
       return {

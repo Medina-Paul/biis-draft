@@ -127,6 +127,7 @@ interface BiisContextValue {
     }
   ) => Promise<void>;
   addSupplementaryInfo: (id: string, notes: string) => Promise<{ ok: boolean; error?: string }>;
+  confirmAddress: (id: string) => Promise<boolean>;
   voidEntry: (id: string, reason: string) => Promise<void>;
   verifyEntry: (id: string) => Promise<void>;
   toggleSetting: (key: "heatmapEnabled" | "ocrEnabled") => Promise<void>;
@@ -364,6 +365,19 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
+  const confirmAddress = async (id: string): Promise<boolean> => {
+    const res = await fetch(`/api/blotters/${encodeURIComponent(id)}/confirm-address`, {
+      method: "POST",
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) return false;
+    setEntries((prev) =>
+      prev.map((e) => (e.id === id ? { ...e, addressNeedsReview: false } : e))
+    );
+    appendAudit(data.audit);
+    return true;
+  };
+
   const voidEntry = async (id: string, reason: string) => {
     const res = await fetch(`/api/blotters/${encodeURIComponent(id)}/void`, {
       method: "POST",
@@ -519,6 +533,7 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
         lockEntry,
         addCaseUpdate,
         addSupplementaryInfo,
+        confirmAddress,
         voidEntry,
         verifyEntry,
         toggleSetting,

@@ -759,6 +759,46 @@ export const app = new Elysia({ prefix: "/api" })
     return { ok: true, verifiedBy: profile.fullName, verifiedAt: nowIso, update, audit };
   })
 
+  // Blotters: confirm unlisted street address and clear "Address needs review" flag
+  .post("/blotters/:id/confirm-address", async ({ params, set }) => {
+    const authz = await requireCapability(
+      "verify",
+      `POST /api/blotters/${params.id}/confirm-address`
+    );
+    if (!authz.ok) {
+      set.status = authz.status;
+      return { ok: false, error: authz.error };
+    }
+    const { profile } = authz;
+
+    const rows = await db
+      .select()
+      .from(schema.blotterEntries)
+      .where(eq(schema.blotterEntries.id, params.id))
+      .limit(1);
+    const target = rows[0];
+    if (!target) {
+      set.status = 404;
+      return { ok: false, error: "Blotter entry not found." };
+    }
+
+    await db
+      .update(schema.blotterEntries)
+      .set({ addressNeedsReview: false })
+      .where(eq(schema.blotterEntries.id, params.id));
+
+    const audit = await writeAuditLog({
+      actor: profile.fullName,
+      actorId: profile.userId,
+      role: profile.role,
+      action: "CONFIRM_ADDRESS",
+      entityId: target.entryNo,
+      details: "Confirmed unlisted street address as accurate and cleared review flag.",
+    });
+
+    return { ok: true, addressNeedsReview: false, audit };
+  })
+
   // Blotters: lock narrative
   .post("/blotters/:id/lock", async ({ params, set }) => {
     const authz = await requireCapability("lock", `POST /api/blotters/${params.id}/lock`);

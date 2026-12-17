@@ -117,6 +117,7 @@ export default function BlotterDetailPage() {
     lockEntry,
     addCaseUpdate,
     addSupplementaryInfo,
+    confirmAddress,
     voidEntry,
     verifyEntry,
     correctEntry,
@@ -137,6 +138,7 @@ export default function BlotterDetailPage() {
   const [suppError, setSuppError] = useState<string | null>(null);
   const [suppSaved, setSuppSaved] = useState(false);
   const [suppHighlighted, setSuppHighlighted] = useState(false);
+  const [confirmingAddress, setConfirmingAddress] = useState(false);
   const [showVoidModal, setShowVoidModal] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   // Sensitive fields stay masked until revealed for this record (logged to audit trail).
@@ -394,15 +396,21 @@ export default function BlotterDetailPage() {
       return;
     }
     setSuppSaving(true);
-    const ok = await addSupplementaryInfo(entry.id, suppNotes.trim());
+    const result = await addSupplementaryInfo(entry.id, suppNotes.trim());
     setSuppSaving(false);
-    if (!ok) {
-      setSuppError("Could not save supplementary info. Please try again.");
+    if (!result.ok) {
+      setSuppError(result.error || "Could not save supplementary info. Please try again.");
       return;
     }
     setSuppNotes("");
     setSuppSaved(true);
     setSuppHighlighted(false);
+  };
+
+  const handleConfirmAddress = async () => {
+    setConfirmingAddress(true);
+    await confirmAddress(entry.id);
+    setConfirmingAddress(false);
   };
 
   // Captain-only correction of a locked entry. The previous value stays in the history.
@@ -980,19 +988,36 @@ export default function BlotterDetailPage() {
                 )}
 
                 <span
-                  title={`Handled by: ${entry.triageTrack}`}
+                  title={
+                    entry.triageTrack === "Lupon"
+                      ? "Handled by Lupon Tagapamayapa (barangay mediation committee)"
+                      : `Handled by: ${entry.triageTrack}`
+                  }
                   className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
                 >
-                  {entry.triageTrack}
+                  Handled by: {entry.triageTrack}
                 </span>
 
-                {entry.addressNeedsReview && can(activeRole, "overview_full") && (
-                  <span
-                    title='One or more addresses on this record use an unlisted street ("Other") and require staff review.'
-                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold leading-tight"
-                  >
-                    <AlertTriangle className="w-3 h-3 text-amber-600" aria-hidden="true" />
-                    Address needs review
+                {entry.addressNeedsReview && canVerify && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      title='One or more addresses on this record use an unlisted street ("Other") and require staff review.'
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold leading-tight"
+                    >
+                      <AlertTriangle className="w-3 h-3 text-amber-600" aria-hidden="true" />
+                      Address needs review
+                    </span>
+                    {entry.status !== "Voided" && (
+                      <button
+                        type="button"
+                        disabled={confirmingAddress}
+                        onClick={handleConfirmAddress}
+                        className="no-print inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white hover:bg-emerald-50 border border-emerald-600/40 text-emerald-700 text-[11px] font-semibold leading-tight transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3 h-3" aria-hidden="true" />
+                        {confirmingAddress ? "Confirming..." : "Confirm Address"}
+                      </button>
+                    )}
                   </span>
                 )}
 

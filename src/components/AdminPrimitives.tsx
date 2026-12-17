@@ -230,6 +230,11 @@ const AUDIT_ACTION_MAP: Record<
     category: "edit",
     description: "Added follow-up information to an existing blotter without changing original details.",
   },
+  CONFIRM_ADDRESS: {
+    label: "Confirmed address",
+    category: "edit",
+    description: "Verified an unlisted street address and cleared the review flag.",
+  },
   CORRECTION: {
     label: "Correction",
     category: "edit",
