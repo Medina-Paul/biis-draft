@@ -201,6 +201,8 @@ function AddressLine({
 function RegistryContent() {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") ?? "";
+  const initialStatus = searchParams.get("status") ?? "ALL";
+  const initialTrack = searchParams.get("track") ?? "ALL";
 
   const { entries: allEntries, activeRole, refreshWorkspace } = useBiis();
   // Lupon Secretary only sees Under Mediation, Settled and CFA Issued cases.
@@ -211,8 +213,8 @@ function RegistryContent() {
   const canExport = can(activeRole, "export");
   const canSeeReviewFlag = can(activeRole, "verify"); // Desk Officer & Captain
   const [query, setQuery] = useState(initialQuery);
-  const [statusFilter, setStatusFilter] = useState<string>("ALL");
-  const [trackFilter, setTrackFilter] = useState<string>("ALL");
+  const [statusFilter, setStatusFilter] = useState<string>(initialStatus);
+  const [trackFilter, setTrackFilter] = useState<string>(initialTrack);
   const [zoneFilter, setZoneFilter] = useState<string>("ALL");
   const [jurisdictionFilter, setJurisdictionFilter] = useState<string>("ALL");
   const [page, setPage] = useState(1);
@@ -234,7 +236,11 @@ function RegistryContent() {
     const q = query.trim().toLowerCase();
 
     return entries.filter((entry) => {
-      if (statusFilter !== "ALL" && entry.status !== statusFilter) return false;
+      if (statusFilter === "Pending Verification") {
+        if (entry.verificationStatus !== "Pending Verification") return false;
+      } else if (statusFilter !== "ALL" && entry.status !== statusFilter) {
+        return false;
+      }
       if (trackFilter !== "ALL" && entry.triageTrack !== trackFilter) return false;
       if (zoneFilter !== "ALL" && entry.locationZone !== zoneFilter) return false;
       if (jurisdictionFilter === "IN" && !entry.withinJurisdiction) return false;
@@ -425,6 +431,9 @@ function RegistryContent() {
               className="h-10 px-3 xl:w-[144px] bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
             >
               <option value="ALL">All Statuses</option>
+              {canSeeReviewFlag && (
+                <option value="Pending Verification">Pending Verification</option>
+              )}
               {statuses.map((s) => (
                 <option key={s} value={s}>
                   {s}
@@ -492,48 +501,82 @@ function RegistryContent() {
           </div>
         </div>
 
-        {/* Fuzzy Search Notice */}
+        {/* Similar-Name Search Notice */}
         {query.trim().length >= 3 && (
           <p className="tabular-nums text-[11px] text-brand-royal">
-            Fuzzy name matching active (trigram similarity enabled — catches spelling variants like
-            &quot;Dela Cruz&quot; / &quot;De La Cruz&quot; &amp; &quot;Dennis&quot; / &quot;Denis&quot;).
+            Showing similar name spellings too (e.g. &quot;Dela Cruz&quot; / &quot;De La Cruz&quot; &amp; &quot;Dennis&quot; / &quot;Denis&quot;).
           </p>
         )}
 
-        {/* Compact Status & Triage Legend */}
+        {/* Compact Status Legend (scoped to what the current role can view) */}
         <div className="pt-2 border-t border-brand-rule/70 flex flex-wrap items-center justify-between gap-2 text-[11px] text-brand-muted">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
             <span className="font-semibold uppercase tracking-wider text-[10px] text-brand-navy">
               Key:
             </span>
-            <span
-              className="inline-flex items-center gap-1.5"
-              title="Verified record currently open and active"
-            >
-              <span className="w-2 h-2 rounded-full bg-blue-500" />
-              Active
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5"
-              title="OCR/draft entry awaiting staff verification against physical sheet"
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-500" />
-              Pending Verification
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5"
-              title="Verified and resolved/settled at the barangay"
-            >
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              Verified / Settled
-            </span>
-            <span
-              className="inline-flex items-center gap-1.5"
-              title="Escalated to PNP Mandaluyong or CFA issued"
-            >
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
-              Endorsed to PNP
-            </span>
+            {activeRole === "lupon" ? (
+              <>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Case undergoing Lupon mediation proceedings"
+                >
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  Under Mediation
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Resolved and settled at the barangay"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  Settled
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Certificate to File Action issued for court or prosecutor filing"
+                >
+                  <span className="w-2 h-2 rounded-full bg-rose-600" />
+                  CFA Issued
+                </span>
+              </>
+            ) : (
+              <>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Verified record currently open and active"
+                >
+                  <span className="w-2 h-2 rounded-full bg-blue-500" />
+                  Active
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="OCR/draft entry awaiting staff verification against physical sheet"
+                >
+                  <span className="w-2 h-2 rounded-full bg-amber-500" />
+                  Pending Verification
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Case undergoing Lupon mediation"
+                >
+                  <span className="w-2 h-2 rounded-full bg-indigo-500" />
+                  Under Mediation
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Verified and resolved/settled at the barangay"
+                >
+                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                  Settled
+                </span>
+                <span
+                  className="inline-flex items-center gap-1.5"
+                  title="Escalated to PNP Mandaluyong or CFA issued"
+                >
+                  <span className="w-2 h-2 rounded-full bg-rose-500" />
+                  PNP / CFA
+                </span>
+              </>
+            )}
           </div>
           <span className="text-[11px] text-brand-muted">
             Hover any address, status, or warning icon for full details.
@@ -795,7 +838,7 @@ function RegistryContent() {
                               title={`Repeat respondent — ${repeatCount} linked records in blotter history`}
                               className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold leading-none whitespace-nowrap shrink-0 tabular-nums"
                             >
-                              {repeatCount} prior cases
+                              {repeatCount} total cases
                             </span>
                           )}
                           <AddressLine
@@ -966,7 +1009,7 @@ function RegistryContent() {
                               title={`Repeat respondent — ${repeatCount} linked records`}
                               className="inline-flex items-center px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold leading-none tabular-nums"
                             >
-                              {repeatCount} prior cases
+                              {repeatCount} total cases
                             </span>
                           )}
                           <AddressLine

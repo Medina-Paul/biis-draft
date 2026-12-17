@@ -45,6 +45,14 @@ const PERMISSION_ROWS: { label: string; cap: Capability }[] = [
 
 const PAGE_SIZE = 25;
 
+function humanizeLogDetails(text: string): string {
+  return text
+    .replace(/\bdesk_officer\b/g, "Desk Officer")
+    .replace(/\bbantay_bayan\b/g, "Bantay Bayan Chief")
+    .replace(/\blupon\b/g, "Lupon Secretary")
+    .replace(/\bcaptain\b/g, "Barangay Captain");
+}
+
 export default function AdminAuditPage() {
   const {
     settings,
@@ -471,7 +479,7 @@ export default function AdminAuditPage() {
                         )}
                       </td>
                       <td className="py-3 px-6 text-brand-navy/90 leading-snug">
-                        {log.details}
+                        {humanizeLogDetails(log.details)}
                       </td>
                     </tr>
                   );
@@ -763,8 +771,9 @@ export default function AdminAuditPage() {
               </h3>
               <button
                 type="button"
+                aria-label="Close role permissions"
                 onClick={() => setShowPermissionsModal(false)}
-                className="p-1 text-brand-muted hover:text-brand-navy"
+                className="p-1 text-brand-muted hover:text-brand-navy cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -802,6 +811,9 @@ export default function AdminAuditPage() {
                   ))}
                 </tbody>
               </table>
+              <p className="px-5 py-3 text-[11px] text-brand-muted border-t border-brand-rule bg-slate-50/70">
+                Note: Lupon Secretary only views and updates cases that are Under Mediation, Settled, or CFA Issued.
+              </p>
             </div>
           </div>
         </div>

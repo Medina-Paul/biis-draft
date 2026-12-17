@@ -3,7 +3,7 @@
 import React, { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { Layers, Lock, MapPin, RefreshCw, ShieldCheck } from "lucide-react";
+import { Layers, Lock, MapPin, Printer, RefreshCw, ShieldCheck } from "lucide-react";
 import { useBiis } from "@/components/BiisProvider";
 import { formatClock, useDashboardSnapshot } from "@/components/useDashboardSnapshot";
 import { BARANGAY_INFO, COMPLAINT_CATEGORIES, MALAMIG_ZONES } from "@/lib/malamig-zones";
@@ -34,6 +34,15 @@ function classifyTimeWindow(timeStr: string): Exclude<TimeWindow, "ALL"> {
   if (hour >= 12 && hour < 18) return "AFTERNOON";
   if (hour >= 18 && hour < 22) return "EVENING";
   return "LATE_NIGHT";
+}
+
+function formatMonthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  return new Date(y, m - 1, 1).toLocaleDateString("en-US", {
+    month: "short",
+    year: "numeric",
+  });
 }
 
 const WINDOW_LABELS: Record<Exclude<TimeWindow, "ALL">, string> = {
@@ -218,11 +227,19 @@ export default function HotspotMapPage() {
               <MapPin className="w-3.5 h-3.5" />
               Zone Counts
             </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="no-print h-9 px-3 rounded-md text-xs font-semibold border bg-brand-navy hover:bg-brand-royal text-white border-brand-navy inline-flex items-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Print Patrol Summary
+            </button>
           </div>
         </div>
 
         {/* Filters */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="no-print grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label
               htmlFor="heatmap-category"
@@ -233,7 +250,10 @@ export default function HotspotMapPage() {
             <select
               id="heatmap-category"
               value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setSelectedZone(null);
+              }}
               className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-xs font-medium text-brand-navy"
             >
               <option value="ALL">All Incident Categories</option>
@@ -255,13 +275,16 @@ export default function HotspotMapPage() {
             <select
               id="heatmap-month"
               value={monthFilter}
-              onChange={(e) => setMonthFilter(e.target.value)}
+              onChange={(e) => {
+                setMonthFilter(e.target.value);
+                setSelectedZone(null);
+              }}
               className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-xs tabular-nums font-medium text-brand-navy"
             >
               <option value="ALL">All Months</option>
               {months.map((m) => (
                 <option key={m} value={m}>
-                  {m}
+                  {formatMonthLabel(m)}
                 </option>
               ))}
             </select>
@@ -277,7 +300,10 @@ export default function HotspotMapPage() {
             <select
               id="heatmap-window"
               value={timeWindow}
-              onChange={(e) => setTimeWindow(e.target.value as TimeWindow)}
+              onChange={(e) => {
+                setTimeWindow(e.target.value as TimeWindow);
+                setSelectedZone(null);
+              }}
               className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-xs font-medium text-brand-navy"
             >
               <option value="ALL">All Hours (24h)</option>
@@ -418,43 +444,42 @@ export default function HotspotMapPage() {
                       {rank}
                     </span>
 
-                    {/* Zone Name + Top Category */}
-                    <div className="min-w-0 flex-1">
-                      <p
-                        className={`text-sm font-semibold truncate leading-snug ${
-                          z.count > 0 ? "text-brand-navy" : "text-brand-muted"
-                        }`}
-                        title={z.zoneName}
-                      >
-                        {z.zoneName}
-                      </p>
-                      {z.count > 0 ? (
+                    {/* Zone Name + Count on Top Row, Top Complaint + Peak Time Below (no harsh truncation) */}
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-start justify-between gap-2">
                         <p
-                          className="text-xs text-brand-muted truncate leading-tight mt-0.5"
-                          title={`Top: ${z.topNature}`}
+                          className={`text-sm font-semibold leading-snug break-words min-w-0 ${
+                            z.count > 0 ? "text-brand-navy" : "text-brand-muted"
+                          }`}
+                          title={z.zoneName}
                         >
-                          Top: {z.topNature}
+                          {SHORT_TOP_ZONE[z.zoneName] ?? z.zoneName}
                         </p>
+                        <span
+                          className={`text-sm font-bold tabular-nums leading-snug shrink-0 ${
+                            z.count > 0 ? "text-brand-navy" : "text-brand-muted"
+                          }`}
+                        >
+                          {z.count}
+                        </span>
+                      </div>
+
+                      {z.count > 0 ? (
+                        <div className="flex flex-wrap items-center justify-between gap-1.5">
+                          <span
+                            className="text-xs text-brand-muted leading-tight break-words"
+                            title={`Top complaint: ${z.topNature}`}
+                          >
+                            Top: {z.topNature}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium whitespace-nowrap leading-none shrink-0">
+                            {z.peakWindow}
+                          </span>
+                        </div>
                       ) : (
-                        <p className="text-xs text-brand-muted/80 italic leading-tight mt-0.5">
+                        <p className="text-xs text-brand-muted/80 italic leading-tight">
                           No incidents recorded
                         </p>
-                      )}
-                    </div>
-
-                    {/* Plain Count + Peak Time Chip */}
-                    <div className="text-right shrink-0 flex flex-col items-end gap-1">
-                      <span
-                        className={`text-sm font-bold tabular-nums leading-none ${
-                          z.count > 0 ? "text-brand-navy" : "text-brand-muted"
-                        }`}
-                      >
-                        {z.count}
-                      </span>
-                      {z.count > 0 && (
-                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium whitespace-nowrap leading-none">
-                          {z.peakWindow}
-                        </span>
                       )}
                     </div>
                   </div>
@@ -487,6 +512,52 @@ export default function HotspotMapPage() {
             </div>
           </div>
         </aside>
+      </section>
+
+      {/* Print-Only Bantay Bayan Patrol Briefing Sheet */}
+      <section className="hidden print-only space-y-4 pt-4 border-t border-black">
+        <div>
+          <p className="text-xs uppercase font-bold">
+            {BARANGAY_INFO.name} · {BARANGAY_INFO.city}
+          </p>
+          <h2 className="text-lg font-bold">Bantay Bayan Patrol Priority Briefing</h2>
+          <p className="text-xs">
+            Filter: {categoryFilter === "ALL" ? "All Categories" : categoryFilter} ·{" "}
+            {monthFilter === "ALL" ? "All Months" : formatMonthLabel(monthFilter)} ·{" "}
+            {timeWindow === "ALL" ? "All Hours (24h)" : WINDOW_LABELS[timeWindow]} (
+            {filteredEntries.length} total incidents)
+          </p>
+        </div>
+
+        <table className="w-full text-xs border-collapse border border-black">
+          <thead>
+            <tr className="border-b border-black bg-slate-100">
+              <th className="text-left p-2 border-r border-black">Rank</th>
+              <th className="text-left p-2 border-r border-black">Zone / Area</th>
+              <th className="text-right p-2 border-r border-black">Incidents</th>
+              <th className="text-left p-2 border-r border-black">Top Complaint</th>
+              <th className="text-left p-2">Peak Patrol Window</th>
+            </tr>
+          </thead>
+          <tbody>
+            {zoneSummaries
+              .filter((z) => z.count > 0)
+              .map((z, i) => (
+                <tr key={z.zoneName} className="border-b border-black">
+                  <td className="p-2 border-r border-black font-bold">#{i + 1}</td>
+                  <td className="p-2 border-r border-black font-semibold">{z.zoneName}</td>
+                  <td className="p-2 border-r border-black text-right font-bold">{z.count}</td>
+                  <td className="p-2 border-r border-black">{z.topNature}</td>
+                  <td className="p-2">{z.peakWindow}</td>
+                </tr>
+              ))}
+          </tbody>
+        </table>
+
+        <p className="text-[11px]">
+          Privacy notice: Counts are area-level only. No personal names, house numbers, or complaint
+          statements are included.
+        </p>
       </section>
     </div>
   );

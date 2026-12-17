@@ -130,7 +130,7 @@ export default function BlotterDetailPage() {
   );
 
   const [updateType, setUpdateType] =
-    useState<Exclude<CaseUpdate["updateType"], "admin_void">>("status_change");
+    useState<Exclude<CaseUpdate["updateType"], "admin_void" | "supplementary_info"> | null>(null);
   const [newStatus, setNewStatus] = useState<CaseStatus | "">("");
   const [notes, setNotes] = useState("");
   const [suppNotes, setSuppNotes] = useState("");
@@ -161,6 +161,7 @@ export default function BlotterDetailPage() {
   const relatedSectionRef = useRef<HTMLDivElement | null>(null);
   const suppSectionRef = useRef<HTMLElement | null>(null);
   const suppTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const updateNotesRef = useRef<HTMLTextAreaElement | null>(null);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -327,10 +328,29 @@ export default function BlotterDetailPage() {
   const canCorrect = can(activeRole, "correct") && entry.status !== "Voided";
   const statusOptions = allowedStatusChanges(activeRole);
   const updateTypeOptions = allowedUpdateTypes(activeRole);
-  const effectiveUpdateType: Exclude<CaseUpdate["updateType"], "admin_void"> =
-    updateTypeOptions.includes(updateType)
+  const effectiveUpdateType: Exclude<CaseUpdate["updateType"], "admin_void" | "supplementary_info"> =
+    updateType && updateTypeOptions.includes(updateType)
       ? updateType
       : updateTypeOptions[0] ?? "status_change";
+
+  const triggerLuponAction = (presetStatus: CaseStatus | "") => {
+    setUpdateType("lupon_hearing");
+    setNewStatus(presetStatus);
+    setActiveTab("addendum");
+    window.setTimeout(() => {
+      updateNotesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      updateNotesRef.current?.focus();
+    }, 80);
+  };
+
+  const flaggedAddressParts: string[] = [];
+  if (entry.complainantAddressParts?.streetOther) flaggedAddressParts.push("Complainant");
+  if (entry.respondentAddressParts?.streetOther) flaggedAddressParts.push("Respondent");
+  if (entry.placeOfIncidentParts?.streetOther) flaggedAddressParts.push("Incident Place");
+  const flaggedAddressLabel =
+    flaggedAddressParts.length > 0
+      ? `Address needs review (${flaggedAddressParts.join(" & ")})`
+      : "Address needs review";
 
   const supplementaryUpdates = entry.updates.filter(
     (u) => u.updateType === "supplementary_info"
@@ -537,7 +557,12 @@ export default function BlotterDetailPage() {
           <select
             value={effectiveUpdateType}
             onChange={(e) =>
-              setUpdateType(e.target.value as Exclude<CaseUpdate["updateType"], "admin_void">)
+              setUpdateType(
+                e.target.value as Exclude<
+                  CaseUpdate["updateType"],
+                  "admin_void" | "supplementary_info"
+                >
+              )
             }
             className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
           >
@@ -592,11 +617,16 @@ export default function BlotterDetailPage() {
             Notes / Resolution Details
           </label>
           <textarea
+            ref={updateNotesRef}
             required
             rows={4}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
-            placeholder="Record hearing outcome, patrol dispatch note, or correction addendum..."
+            placeholder={
+              activeRole === "lupon"
+                ? "Record mediation hearing date, attendance, agreement, or reason for CFA..."
+                : "Record hearing outcome, patrol dispatch note, or follow-up update..."
+            }
             className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed focus:outline-none focus:border-brand-royal"
           />
         </div>
@@ -604,10 +634,10 @@ export default function BlotterDetailPage() {
 
       <button
         type="submit"
-        className="w-full h-9 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+        className="w-full h-9 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
       >
         <CheckCircle2 className="w-3.5 h-3.5" />
-        Append to Case Timeline
+        {activeRole === "lupon" ? "Save Hearing Note" : "Save Update"}
       </button>
     </form>
   ) : (
@@ -1005,7 +1035,7 @@ export default function BlotterDetailPage() {
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold leading-tight"
                     >
                       <AlertTriangle className="w-3 h-3 text-amber-600" aria-hidden="true" />
-                      Address needs review
+                      {flaggedAddressLabel}
                     </span>
                     {entry.status !== "Voided" && (
                       <button
@@ -1041,7 +1071,7 @@ export default function BlotterDetailPage() {
                     Locked Record
                   </>
                 ) : (
-                  "Open Draft"
+                  "Unlocked"
                 )}
               </span>
             </div>
@@ -1094,6 +1124,45 @@ export default function BlotterDetailPage() {
               </div>
             </div>
           </section>
+
+          {/* 3b. Lupon Secretary Quick Actions (1-click access to mediation hearing / settlement / CFA) */}
+          {activeRole === "lupon" && entry.status !== "Voided" && (
+            <section className={`no-print ${CARD_CLASS} px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-indigo-50/40 border-indigo-200/80`}>
+              <div>
+                <p className="text-xs font-semibold text-brand-navy">Lupon Quick Actions</p>
+                <p className="text-[11px] text-brand-muted">
+                  Choose an action below to record your hearing note or update the mediation result.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => triggerLuponAction("")}
+                  className="h-8 px-3 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Log Mediation Hearing
+                </button>
+                {entry.status !== "Settled" && (
+                  <button
+                    type="button"
+                    onClick={() => triggerLuponAction("Settled")}
+                    className="h-8 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Mark Settled
+                  </button>
+                )}
+                {entry.status !== "CFA Issued" && (
+                  <button
+                    type="button"
+                    onClick={() => triggerLuponAction("CFA Issued")}
+                    className="h-8 px-3 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Issue CFA
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
 
           {/* 4. Parties Section: Two Equal-Width Side-by-Side Cards with Identical Row Structure */}
           <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
@@ -1529,7 +1598,7 @@ export default function BlotterDetailPage() {
                 role="tab"
                 aria-selected={effectiveTab === "timeline"}
                 onClick={() => setActiveTab("timeline")}
-                className={`flex-1 px-3 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                className={`flex-1 px-2 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
                   effectiveTab === "timeline"
                     ? "border-brand-navy text-brand-navy bg-white"
                     : "border-transparent text-brand-muted hover:text-brand-navy"
@@ -1537,7 +1606,7 @@ export default function BlotterDetailPage() {
               >
                 <History className="w-3.5 h-3.5 shrink-0" />
                 <span>Timeline</span>
-                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] tabular-nums shrink-0">
                   {mergedTimeline.length}
                 </span>
               </button>
@@ -1548,7 +1617,7 @@ export default function BlotterDetailPage() {
                   role="tab"
                   aria-selected={effectiveTab === "addendum"}
                   onClick={() => setActiveTab("addendum")}
-                  className={`flex-1 px-3 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                  className={`flex-1 px-2 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
                     effectiveTab === "addendum"
                       ? "border-brand-navy text-brand-navy bg-white"
                       : "border-transparent text-brand-muted hover:text-brand-navy"
@@ -1564,7 +1633,7 @@ export default function BlotterDetailPage() {
                 role="tab"
                 aria-selected={effectiveTab === "related"}
                 onClick={() => setActiveTab("related")}
-                className={`flex-1 px-3 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1.5 border-b-2 transition-colors ${
+                className={`flex-1 px-2 py-3 text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
                   effectiveTab === "related"
                     ? "border-brand-navy text-brand-navy bg-white"
                     : "border-transparent text-brand-muted hover:text-brand-navy"
@@ -1573,7 +1642,7 @@ export default function BlotterDetailPage() {
                 <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
                 <span>Related</span>
                 {relatedMatches.length > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-bold tabular-nums">
+                  <span className="px-1.5 py-0.5 rounded-full bg-red-50 text-red-700 text-[10px] font-bold tabular-nums shrink-0">
                     {relatedMatches.length}
                   </span>
                 )}
@@ -1635,7 +1704,12 @@ export default function BlotterDetailPage() {
 
       {/* Admin Void Confirmation Modal (Captain Only) */}
       {showVoidModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Approve Admin Void for ${entry.entryNo}`}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print"
+        >
           <div
             className="absolute inset-0 bg-black/55"
             onClick={() => setShowVoidModal(false)}
@@ -1653,7 +1727,7 @@ export default function BlotterDetailPage() {
                 <p className="text-xs text-brand-muted mt-1 leading-relaxed">
                   Records are never permanently deleted. Voiding marks the blotter as{" "}
                   <strong>Voided</strong>, excludes it from analytics, and writes your reason to
-                  the RA 10173 Audit Log.
+                  the System Activity Log.
                 </p>
               </div>
             </div>

@@ -164,33 +164,55 @@ export function VerticalBarChart({
 
       {/* X-Axis Labels (Always Single Row) */}
       <div
-        className="grid gap-2 mt-2 px-1"
+        className="grid gap-1 mt-2 px-0.5"
         style={{
           gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))`,
         }}
       >
-        {items.map((item) => (
-          <div
-            key={item.id}
-            title={item.tooltip}
-            className="text-center leading-tight min-w-0"
-          >
-            <span
-              className={`block text-[11px] tabular-nums truncate ${
-                item.selected || item.highlighted
-                  ? "font-semibold text-brand-navy"
-                  : "text-brand-muted"
-              }`}
-            >
-              {item.label}
-            </span>
-            {item.subLabel && (
-              <span className="block text-[10px] text-brand-muted/85 tabular-nums truncate">
-                {item.subLabel}
+        {items.map((item) => {
+          const labelInner = (
+            <>
+              <span
+                className={`block text-[10px] tabular-nums whitespace-nowrap ${
+                  item.selected || item.highlighted
+                    ? "font-semibold text-brand-navy"
+                    : "text-brand-muted"
+                }`}
+              >
+                {item.label}
               </span>
-            )}
-          </div>
-        ))}
+              {item.subLabel && (
+                <span className="block text-[9.5px] text-brand-muted/85 tabular-nums whitespace-nowrap">
+                  {item.subLabel}
+                </span>
+              )}
+            </>
+          );
+
+          if (onSelect) {
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => onSelect(item.id)}
+                title={item.tooltip}
+                className="text-center leading-tight min-w-0 cursor-pointer hover:text-brand-royal focus:outline-none"
+              >
+                {labelInner}
+              </button>
+            );
+          }
+
+          return (
+            <div
+              key={item.id}
+              title={item.tooltip}
+              className="text-center leading-tight min-w-0"
+            >
+              {labelInner}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

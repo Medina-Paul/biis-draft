@@ -876,7 +876,7 @@ export default function EncodeBlotterPage() {
                       value={respondentName}
                       onChange={(e) => setRespondentName(e.target.value)}
                       data-ocr={ocrHighlight}
-                      placeholder='Type respondent name (try "Marco De La Cruz" or "Denis Villanueva" to see live auto-flag)'
+                      placeholder="Enter respondent's full name"
                       className="w-full h-10 px-3 bg-white disabled:bg-brand-gray disabled:text-[#9B1C48] disabled:tabular-nums disabled:font-bold border border-brand-rule focus:border-brand-royal text-sm focus:outline-none"
                     />
                   </div>
@@ -1212,19 +1212,19 @@ export default function EncodeBlotterPage() {
                   Clicking review opens a pre-save check before assigning{" "}
                   <span className="tabular-nums font-bold text-brand-navy">{nextEntryNumber}</span>.
                 </p>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 shrink-0">
                   <Link
                     href="/blotter"
-                    className="h-10 px-4 bg-white hover:bg-brand-gray border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted inline-flex items-center"
+                    className="h-10 px-4 bg-white hover:bg-brand-gray border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted inline-flex items-center whitespace-nowrap"
                   >
                     Cancel
                   </Link>
                   <button
                     type="submit"
-                    className="h-10 px-5 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors"
+                    className="h-10 px-5 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Review & Save Entry
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                    Review &amp; Save Entry
                   </button>
                 </div>
               </div>
@@ -1235,7 +1235,12 @@ export default function EncodeBlotterPage() {
 
       {/* SLIDE-OVER DRAWER: Potential Repeat-Offender Matches */}
       {showMatchDrawer && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Matching prior blotter records"
+          className="fixed inset-0 z-50 flex justify-end"
+        >
           <div
             className="absolute inset-0 bg-black/45"
             onClick={() => setShowMatchDrawer(false)}
@@ -1244,7 +1249,7 @@ export default function EncodeBlotterPage() {
             <div className="px-6 py-4 bg-brand-navy text-white flex items-center justify-between">
               <div>
                 <p className="tabular-nums text-[10px] uppercase tracking-widest text-brand-gold">
-                  Potential Match Verification Drawer
+                  Matching Prior Records
                 </p>
                 <h3 className="font-display text-base font-bold">
                   Records Matching &quot;{respondentName}&quot;
@@ -1252,8 +1257,9 @@ export default function EncodeBlotterPage() {
               </div>
               <button
                 type="button"
+                aria-label="Close matching records drawer"
                 onClick={() => setShowMatchDrawer(false)}
-                className="p-1 text-white/75 hover:text-white"
+                className="p-1 text-white/75 hover:text-white cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1261,7 +1267,7 @@ export default function EncodeBlotterPage() {
 
             <div className="p-5 overflow-y-auto flex-1 space-y-3">
               <p className="text-xs text-brand-muted bg-brand-gray p-3 border border-brand-rule">
-                These records share strong trigram similarity with the typed respondent name. Desk officers verify identity manually; BIIS never merges or deletes prior entries.
+                These records have similar name spellings to the typed respondent. Staff verify identity manually; the system never merges or deletes prior entries.
               </p>
 
               {potentialMatches.map(({ entry, score, matchedField }) => (
@@ -1273,8 +1279,11 @@ export default function EncodeBlotterPage() {
                     <span className="tabular-nums text-xs font-bold text-brand-navy">
                       {entry.entryNo} · {entry.logbookRef}
                     </span>
-                    <span className="tabular-nums text-[10px] font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626]">
-                      {Math.round(score * 100)}% MATCH ({matchedField.toUpperCase()})
+                    <span
+                      title={`${Math.round(score * 100)}% name similarity`}
+                      className="tabular-nums text-[10px] font-bold px-2 py-0.5 bg-[#FEF2F2] text-[#991B1B] border border-[#DC2626]"
+                    >
+                      SIMILAR NAME ({matchedField.toUpperCase()})
                     </span>
                   </div>
                   <div className="text-sm font-bold text-brand-navy">

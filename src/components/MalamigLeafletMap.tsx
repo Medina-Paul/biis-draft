@@ -251,13 +251,29 @@ export default function MalamigLeafletMap({
     });
   }, [zoneSummaries, showMarkers, hoveredZone, selectedZone]);
 
-  // Smoothly pan & zoom when a zone row is clicked in the Area Count Summary
+  // Smoothly pan & zoom when a zone row is clicked, or auto-fit active zones on filter change
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !selectedZone) return;
-    const match = zoneSummaries.find((z) => z.zoneName === selectedZone);
-    if (!match) return;
-    map.flyTo([match.lat, match.lng], 17, { duration: 0.45 });
+    if (!map) return;
+
+    if (selectedZone) {
+      const match = zoneSummaries.find((z) => z.zoneName === selectedZone);
+      if (!match) return;
+      map.flyTo([match.lat, match.lng], 17, { duration: 0.45 });
+      const marker = markersByZoneRef.current.get(selectedZone);
+      if (marker) {
+        window.setTimeout(() => marker.openPopup(), 260);
+      }
+      return;
+    }
+
+    const active = zoneSummaries.filter((z) => z.count > 0);
+    if (active.length === 1) {
+      map.flyTo([active[0].lat, active[0].lng], 16, { duration: 0.4 });
+    } else if (active.length > 1) {
+      const bounds = L.latLngBounds(active.map((z) => [z.lat, z.lng] as [number, number]));
+      map.fitBounds(bounds, { padding: [44, 44], maxZoom: 16 });
+    }
   }, [selectedZone, zoneSummaries]);
 
   const handleResetView = () => {

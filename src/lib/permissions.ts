@@ -78,15 +78,15 @@ export function allowedStatusChanges(role: UserRole): CaseStatus[] {
   return [];
 }
 
-/** Update-note types a role may append. */
+/** Update-note types a role may append (supplementary info has its own dedicated panel). */
 export function allowedUpdateTypes(
   role: UserRole
-): ("supplementary_info" | "status_change" | "lupon_hearing" | "endorsement" | "addendum")[] {
+): ("status_change" | "lupon_hearing" | "endorsement" | "addendum")[] {
   if (role === "captain") {
-    return ["supplementary_info", "lupon_hearing", "status_change", "endorsement", "addendum"];
+    return ["lupon_hearing", "status_change", "endorsement", "addendum"];
   }
   if (role === "desk_officer") {
-    return ["supplementary_info", "status_change", "endorsement", "addendum"];
+    return ["status_change", "endorsement", "addendum"];
   }
   if (role === "lupon") return ["lupon_hearing", "status_change"];
   return [];

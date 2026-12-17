@@ -301,7 +301,7 @@ export default function DashboardPage() {
               aria-label="Filter summary by month"
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
-              className="h-9 px-3 bg-white border border-white text-xs tabular-nums font-semibold text-brand-navy whitespace-nowrap"
+              className="h-9 px-3 py-1 bg-white border border-white text-xs leading-normal tabular-nums font-semibold text-brand-navy whitespace-nowrap"
             >
               <option value="ALL">ALL MONTHS ({entries.length})</option>
               {availableMonths.map((m) => (
@@ -338,9 +338,13 @@ export default function DashboardPage() {
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-brand-muted">
         <div className="flex flex-wrap items-center gap-3">
           {pendingVerificationCount > 0 && (
-            <span className="font-semibold text-brand-navy tabular-nums">
-              {pendingVerificationCount} pending verification
-            </span>
+            <Link
+              href="/blotter?status=Pending%20Verification"
+              className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-50 hover:bg-amber-100 border border-amber-200 font-semibold text-amber-900 tabular-nums transition-colors"
+            >
+              <span>{pendingVerificationCount} pending verification</span>
+              <ArrowRight className="w-3 h-3" aria-hidden="true" />
+            </Link>
           )}
           {!fullView && <span>Counts-only view</span>}
           {quality.provisional && (
@@ -371,8 +375,9 @@ export default function DashboardPage() {
             code: "01",
             label: "Total Blotters",
             value: stats.total,
-            sub: selectedMonth === "ALL" ? "Cumulative registry" : formatMonthLabel(selectedMonth),
+            sub: selectedMonth === "ALL" ? "Verified records" : formatMonthLabel(selectedMonth),
             accent: "border-t-brand-royal",
+            href: "/blotter",
           },
           {
             code: "02",
@@ -380,20 +385,23 @@ export default function DashboardPage() {
             value: stats.active,
             sub: "Awaiting resolution",
             accent: "border-t-brand-navy",
+            href: "/blotter?status=Active",
           },
           {
             code: "03",
             label: "Pending Lupon",
             value: stats.luponPending,
-            sub: "Katarungang Pambarangay",
+            sub: "Mediation hearings",
             accent: "border-t-[#D97706]",
+            href: "/blotter?status=Under%20Mediation",
           },
           {
             code: "04",
             label: "PNP Endorsed",
             value: stats.pnpEndorsed,
-            sub: "Severe / Unknown suspects",
+            sub: "Severe / Unknown person",
             accent: "border-t-[#C24470]",
+            href: "/blotter?status=Endorsed%20to%20PNP",
           },
           {
             code: "05",
@@ -401,30 +409,48 @@ export default function DashboardPage() {
             value: stats.externalRef,
             sub: "Non-resident respondents",
             accent: "border-t-brand-muted",
+            href: "/blotter?status=Referred%20External",
           },
           {
             code: "06",
             label: "Repeat Flags",
             value: repeatFlagCount,
-            sub: "Auto-matched names",
+            sub: "Similar matched names",
             accent: "border-t-[#DC2626]",
+            href: null,
           },
-        ].map((kpi) => (
-          <div
-            key={kpi.code}
-            className={`p-4 xl:p-5 border-r border-b border-brand-rule border-t-4 ${kpi.accent} flex flex-col justify-between`}
-          >
-            <div className="min-h-[1.5rem]">
-              <span className="swiss-label leading-tight">{kpi.label}</span>
+        ].map((kpi) => {
+          const inner = (
+            <>
+              <div className="min-h-[2rem] flex items-start">
+                <span className="swiss-label leading-tight">{kpi.label}</span>
+              </div>
+              <p className="tabular-nums text-3xl font-bold text-brand-navy mt-1.5">
+                {String(kpi.value).padStart(2, "0")}
+              </p>
+              <p className="text-[11px] text-brand-muted mt-1.5 leading-tight">
+                {kpi.sub}
+              </p>
+            </>
+          );
+
+          return kpi.href ? (
+            <Link
+              key={kpi.code}
+              href={kpi.href}
+              className={`p-4 xl:p-5 border-r border-b border-brand-rule border-t-4 ${kpi.accent} flex flex-col justify-between hover:bg-brand-gray/40 transition-colors`}
+            >
+              {inner}
+            </Link>
+          ) : (
+            <div
+              key={kpi.code}
+              className={`p-4 xl:p-5 border-r border-b border-brand-rule border-t-4 ${kpi.accent} flex flex-col justify-between`}
+            >
+              {inner}
             </div>
-            <p className="tabular-nums text-3xl font-bold text-brand-navy mt-2">
-              {String(kpi.value).padStart(2, "0")}
-            </p>
-            <p className="text-[11px] text-brand-muted mt-1.5 leading-tight">
-              {kpi.sub}
-            </p>
-          </div>
-        ))}
+          );
+        })}
       </section>
 
       {/* Six Analytics Cards (Uniform 12-Column Grid: 4+4+4 Desktop, 2-per-row Tablet, 1-per-row Mobile) */}
@@ -566,35 +592,25 @@ export default function DashboardPage() {
                   {repeatRespondents.map((cluster) => (
                     <div
                       key={cluster.canonicalName}
-                      className="min-h-[64px] py-2.5 flex items-center justify-between gap-3"
+                      className="py-2.5 space-y-1.5"
                     >
-                      <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center justify-between gap-2">
                         <p
-                          className="text-sm font-semibold text-brand-navy truncate leading-snug"
+                          className="text-sm font-semibold text-brand-navy leading-snug break-words min-w-0"
                           title={cluster.canonicalName}
                         >
                           {cluster.canonicalName}
                         </p>
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium whitespace-nowrap shrink-0">
-                            {cluster.pendingCount > 0
-                              ? `${cluster.pendingCount} pending/active`
-                              : "All resolved"}
-                          </span>
-                          {cluster.variants.length > 1 && (
-                            <span
-                              className="text-xs text-brand-muted truncate min-w-0"
-                              title={`Variants: ${cluster.variants.join(" / ")}`}
-                            >
-                              Variants: {cluster.variants.join(" / ")}
-                            </span>
-                          )}
-                        </div>
+                        <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0">
+                          {cluster.entries.length} cases
+                        </span>
                       </div>
 
-                      <div className="flex items-center gap-2.5 shrink-0">
-                        <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold tabular-nums whitespace-nowrap">
-                          {cluster.entries.length} cases
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium whitespace-nowrap">
+                          {cluster.pendingCount > 0
+                            ? `${cluster.pendingCount} pending/active`
+                            : "All resolved"}
                         </span>
                         <Link
                           href={`/blotter?q=${encodeURIComponent(cluster.canonicalName)}`}
@@ -604,6 +620,15 @@ export default function DashboardPage() {
                           <ArrowRight className="w-3 h-3" aria-hidden="true" />
                         </Link>
                       </div>
+
+                      {cluster.variants.length > 1 && (
+                        <p
+                          className="text-[11px] text-brand-muted leading-snug break-words"
+                          title={`Spellings: ${cluster.variants.join(" / ")}`}
+                        >
+                          Also spelled: {cluster.variants.join(" / ")}
+                        </p>
+                      )}
                     </div>
                   ))}
                 </div>
@@ -697,9 +722,9 @@ export default function DashboardPage() {
                   <div>
                     <label
                       htmlFor="rule-count"
-                      className="block text-xs text-brand-muted mb-1"
+                      className="block text-xs text-brand-muted mb-1 whitespace-nowrap"
                     >
-                      Incidents (N)
+                      Incidents
                     </label>
                     <input
                       id="rule-count"
@@ -714,9 +739,9 @@ export default function DashboardPage() {
                   <div>
                     <label
                       htmlFor="rule-days"
-                      className="block text-xs text-brand-muted mb-1"
+                      className="block text-xs text-brand-muted mb-1 whitespace-nowrap"
                     >
-                      Period (days)
+                      Within (days)
                     </label>
                     <input
                       id="rule-days"

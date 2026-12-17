@@ -29,6 +29,11 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Keep native select text vertically centered on Windows browsers */
+select {
+  line-height: 1.4;
+}
+
 /* Tabular numbers for IDs, dates, counts, coordinates */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
