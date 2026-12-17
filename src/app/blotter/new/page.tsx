@@ -605,16 +605,10 @@ export default function EncodeBlotterPage() {
                   className="max-w-full transition-transform"
                 />
               ) : (
-                <div className="text-center max-w-xs space-y-2 p-4">
+                <div className="text-center space-y-2 p-4">
                   <ScanLine className="w-8 h-8 text-brand-royal mx-auto" />
-                  <p className="text-sm font-bold text-brand-navy">
-                    Upload a Photo of the Handwritten Blotter Form
-                  </p>
-                  <p className="text-xs text-brand-muted leading-relaxed">
-                    Uploaded scans are stored privately in Neon Object Storage and can be pre-filled via Neon AI OCR with mandatory staff verification.
-                  </p>
-                  <p className="tabular-nums text-[10px] text-brand-muted pt-2">
-                    Upload a scan to run &quot;Extract with Neon AI OCR&quot;, or click &quot;Sample OCR Fill&quot; above to test the verification workflow.
+                  <p className="text-sm font-semibold text-brand-navy">
+                    Upload a photo of the blotter form
                   </p>
                 </div>
               )}
