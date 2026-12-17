@@ -3,7 +3,7 @@
 import React, { Suspense, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Lock, ShieldCheck, AlertCircle, Loader2, Eye, EyeOff, CheckCircle2, Mail } from "lucide-react";
+import { Lock, ShieldCheck, AlertCircle, Loader2, Eye, EyeOff } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
 import { defaultHomeRoute } from "@/lib/permissions";
@@ -28,33 +28,6 @@ function LoginForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [forgotMode, setForgotMode] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
-
-  const handleForgotSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail) {
-      setError("Enter your official staff email address.");
-      return;
-    }
-    setSubmitting(true);
-    try {
-      const res = await authClient.requestPasswordReset({
-        email: cleanEmail,
-        redirectTo: `${window.location.origin}/reset-password`,
-      });
-      if (res.error) {
-        setError(res.error.message || "Could not send password reset email.");
-      } else {
-        setResetSent(true);
-      }
-    } catch {
-      setError("Unable to send reset request right now.");
-    } finally {
-      setSubmitting(false);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,76 +201,33 @@ function LoginForm() {
           )}
 
           {forgotMode ? (
-            resetSent ? (
-              <div className="space-y-4">
-                <div className="p-3.5 bg-[#F0FDF4] border border-[#16A34A] text-xs text-[#15803D] flex items-start gap-2.5">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    If an account matches <strong>{email}</strong>, a password reset link has been
-                    sent via Neon Auth.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotMode(false);
-                    setResetSent(false);
-                    setError(null);
-                  }}
-                  className="w-full h-10 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider"
-                >
-                  Back to Sign In
-                </button>
+            <div className="space-y-4">
+              <div className="p-4 bg-brand-gray border border-brand-rule text-xs text-brand-navy space-y-2 leading-relaxed">
+                <p className="font-bold text-sm text-brand-navy">
+                  Need a Password Reset?
+                </p>
+                <p>
+                  Password resets are handled directly by the{" "}
+                  <strong>Barangay Captain (System Admin)</strong> for account security.
+                </p>
+                <p className="text-brand-muted">
+                  Please ask the Barangay Captain to open{" "}
+                  <strong className="text-brand-navy">Admin → Staff Accounts</strong> and click{" "}
+                  <strong className="text-brand-navy">Reset Password</strong> beside your name to
+                  set a temporary password.
+                </p>
               </div>
-            ) : (
-              <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <div className="space-y-1.5">
-                  <label
-                    htmlFor="reset-email"
-                    className="block text-xs font-bold uppercase tracking-wider text-brand-navy"
-                  >
-                    Staff Email for Recovery
-                  </label>
-                  <input
-                    id="reset-email"
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@malamig.gov.ph"
-                    disabled={submitting}
-                    className="w-full h-10 px-3 text-sm bg-white border border-brand-rule text-brand-navy focus:outline-none focus:border-brand-royal"
-                  />
-                </div>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="w-full h-10 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider inline-flex items-center justify-center gap-2 disabled:opacity-60"
-                >
-                  {submitting ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      Sending reset link...
-                    </>
-                  ) : (
-                    <>
-                      <Mail className="w-3.5 h-3.5" />
-                      Send Reset Link
-                    </>
-                  )}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setForgotMode(false);
-                    setError(null);
-                  }}
-                  className="w-full text-xs text-brand-royal hover:underline"
-                >
-                  Back to Sign In
-                </button>
-              </form>
-            )
+              <button
+                type="button"
+                onClick={() => {
+                  setForgotMode(false);
+                  setError(null);
+                }}
+                className="w-full h-10 bg-brand-royal hover:bg-brand-navy text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer"
+              >
+                Back to Sign In
+              </button>
+            </div>
           ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <div className="space-y-1.5">
