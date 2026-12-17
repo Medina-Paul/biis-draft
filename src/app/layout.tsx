@@ -18,7 +18,12 @@ const montserrat = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: "BIIS — Barangay Malamig Digital Blotter Admin",
+  title: "Malamig Blotter",
+  icons: {
+    icon: "/brand/seal.png",
+    shortcut: "/brand/seal.png",
+    apple: "/brand/seal.png",
+  },
   description:
     "Private administrative dashboard for Barangay Malamig, City of Mandaluyong — Barangay Incident Intelligence System.",
 };

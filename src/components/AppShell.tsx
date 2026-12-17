@@ -157,7 +157,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               {BARANGAY_INFO.name}
             </h1>
             <p className="text-[11px] text-white/70 leading-snug">
-              BIIS · Mandaluyong
+              Mandaluyong
             </p>
           </div>
         </div>
