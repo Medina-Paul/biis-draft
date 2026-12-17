@@ -345,7 +345,7 @@ export default function DashboardPage() {
           {!fullView && <span>Counts-only view</span>}
           {quality.provisional && (
             <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[11px] font-semibold">
-              Provisional ({quality.percent}%)
+              Provisional ({quality.percent}% need review)
             </span>
           )}
         </div>
@@ -750,10 +750,10 @@ export default function DashboardPage() {
             title="Data Quality"
             meta={`${quality.total} checked`}
           >
-            {/* Clear KPI + Soft-Tint Status Badge */}
+            {/* Clear Clean-Rate KPI + Status Badge */}
             <div className="flex items-center gap-3">
               <p className="tabular-nums text-[34px] leading-none font-semibold text-brand-navy">
-                {quality.percent}%
+                {Math.max(0, 100 - quality.percent)}%
               </p>
               {quality.provisional ? (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold">
@@ -763,38 +763,31 @@ export default function DashboardPage() {
               ) : (
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
-                  Within limit
+                  Clean
                 </span>
               )}
             </div>
 
             <p className="text-xs text-brand-muted mt-2.5 leading-relaxed">
-              Verified records with a missing or inconsistent category or location (limit:{" "}
-              {PROVISIONAL_THRESHOLD_PERCENT}%).
+              {quality.issues.length === 0
+                ? "All verified records have complete, standardized categories and locations."
+                : `${quality.issues.length} of ${quality.total} verified records have a missing or custom category/address.`}
             </p>
 
-            {/* Thin Progress Bar Against 10% Limit */}
+            {/* Clean Progress Bar */}
             <div className="mt-4 space-y-1.5">
               <div className="h-2 rounded-full bg-slate-100 w-full overflow-hidden">
                 <div
                   className={`h-full rounded-full transition-all ${
                     quality.provisional ? "bg-amber-500" : "bg-emerald-500"
                   }`}
-                  style={{
-                    width: `${Math.min(
-                      100,
-                      Math.max(
-                        quality.percent > 0 ? 4 : 0,
-                        Math.round((quality.percent / PROVISIONAL_THRESHOLD_PERCENT) * 100)
-                      )
-                    )}%`,
-                  }}
+                  style={{ width: `${Math.max(0, 100 - quality.percent)}%` }}
                 />
               </div>
               <div className="flex items-center justify-between text-[11px] text-brand-muted tabular-nums">
-                <span>0%</span>
+                <span>{Math.max(0, 100 - quality.percent)}% clean</span>
                 <span>
-                  {quality.percent}% of {PROVISIONAL_THRESHOLD_PERCENT}% limit
+                  {quality.percent}% need review (max {PROVISIONAL_THRESHOLD_PERCENT}%)
                 </span>
               </div>
             </div>
