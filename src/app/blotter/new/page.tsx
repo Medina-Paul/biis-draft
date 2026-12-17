@@ -339,40 +339,16 @@ export default function EncodeBlotterPage() {
     }
   };
 
-  const handleSimulateOcrExtraction = () => {
-    setDateFiled(today);
-    setComplainantName("Clarisse Mendoza");
-    setAge("31");
-    setSex("Female");
-    setCivilStatus("Married");
-    // The extracted street text is matched against the controlled list; no match becomes "Other (specify)".
-    setComplainantAddr(
-      resolveExtractedStreet("Boni Avenue (Light Residences / Condo Corridor)", "Unit 1205 Tower 1")
+  // Duplicate physical logbook reference check (prevents re-encoding the same page)
+  const duplicateLogbookEntry = useMemo(() => {
+    const cleanRef = logbookRef.trim().toLowerCase();
+    if (!cleanRef) return null;
+    return (
+      entries.find(
+        (e) => e.status !== "Voided" && e.logbookRef.trim().toLowerCase() === cleanRef
+      ) ?? null
     );
-    setComplainantContact("0917-000-0099");
-    setIsUnidentified(false);
-    setRespondentName("Marco De La Cruz");
-    // "Boni Ave" is not in the controlled list, so this street becomes "Other (specify)" and is flagged.
-    setRespondentAddr(resolveExtractedStreet("Boni Ave", "Unit 1409 Tower 1"));
-    setRespondentContact("0918-000-0101");
-    setRespondentIsResident(true);
-    setIncidentDate(today);
-    setIncidentTime("22:15");
-    setPlaceAddr(
-      resolveExtractedStreet(
-        "Boni Avenue (Light Residences / Condo Corridor)",
-        "14th Floor Hallway, Light Residences Tower 1"
-      )
-    );
-    setLocationZone("Boni Avenue (Light Residences / Condo Corridor)");
-    setNatureOfComplaint("Noise/Disturbance");
-    setStatementOfComplaint(
-      "Extracted draft: Complainant reported loud music and banging on corridor doors around 10:15 PM despite building quiet hours. Staff must verify spelling and details against the handwritten scan before saving."
-    );
-    setTriageTrack("Lupon");
-    setOcrExtractedFlag(true);
-    setOcrVerified(false);
-  };
+  }, [entries, logbookRef]);
 
   const finalNature = natureOfComplaint;
 
@@ -394,6 +370,9 @@ export default function EncodeBlotterPage() {
   const errors: Record<string, string> = {};
   if (!dateFiled) errors.dateFiled = "Filing date is required.";
   else if (dateFiled > today) errors.dateFiled = "Filing date cannot be in the future.";
+  if (duplicateLogbookEntry) {
+    errors.logbookRef = `Already used by ${duplicateLogbookEntry.entryNo}. Check page number.`;
+  }
   if (!incidentDate) errors.incidentDate = "Incident date is required.";
   else if (incidentDate > today) errors.incidentDate = "Incident date cannot be in the future.";
   else if (dateFiled && incidentDate > dateFiled)
@@ -607,15 +586,6 @@ export default function EncodeBlotterPage() {
                   {ocrExtracting ? "Extracting..." : "Extract with AI OCR"}
                 </button>
               )}
-
-              <button
-                type="button"
-                onClick={handleSimulateOcrExtraction}
-                className="h-9 px-3 bg-brand-gray hover:bg-brand-royal text-brand-navy hover:text-white border border-brand-royal text-xs font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-colors"
-              >
-                <ScanLine className="w-3.5 h-3.5" />
-                Sample OCR Fill
-              </button>
             </div>
 
             {ocrNotice && (
@@ -740,6 +710,7 @@ export default function EncodeBlotterPage() {
                   <div>
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
                       Physical Logbook Reference (Book / Page No.)
+                      <FieldError show={submitted} message={errors.logbookRef} />
                     </label>
                     <input
                       type="text"
@@ -748,6 +719,18 @@ export default function EncodeBlotterPage() {
                       placeholder="e.g., Book 2, p. 16"
                       className="w-full h-10 px-3 bg-white border border-brand-rule focus:border-brand-royal text-sm tabular-nums focus:outline-none"
                     />
+                    {duplicateLogbookEntry && (
+                      <p className="text-[11px] font-semibold text-amber-800 mt-1">
+                        Already used by{" "}
+                        <Link
+                          href={`/blotter/${duplicateLogbookEntry.id}`}
+                          className="underline text-brand-royal"
+                        >
+                          {duplicateLogbookEntry.entryNo}
+                        </Link>
+                        . Double-check the logbook page number.
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -762,7 +745,9 @@ export default function EncodeBlotterPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Complainant&apos;s Full Name <span className="text-[#DC2626]">*</span>
+                      Complainant&apos;s Full Name{" "}
+                      <span className="font-normal text-brand-muted">(Pangalan ng Nagrereklamo)</span>{" "}
+                      <span className="text-[#DC2626]">*</span>
                       <FieldError show={submitted} message={errors.complainantName} />
                     </label>
                     <input
@@ -866,14 +851,16 @@ export default function EncodeBlotterPage() {
                       onChange={(e) => handleToggleUnidentified(e.target.checked)}
                       className="accent-[#C24470]"
                     />
-                    Mark as Unidentified / UNKNOWN Suspect (PNP Track)
+                    Mark as Unknown Person (Hindi Kilala — PNP Track)
                   </label>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Respondent&apos;s Full Name <span className="text-[#DC2626]">*</span>
+                      Respondent&apos;s Full Name{" "}
+                      <span className="font-normal text-brand-muted">(Pangalan ng Inirereklamo)</span>{" "}
+                      <span className="text-[#DC2626]">*</span>
                       <FieldError show={submitted} message={errors.respondentName} />
                     </label>
                     <input
@@ -1026,7 +1013,9 @@ export default function EncodeBlotterPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-4">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Date of Incident <span className="text-[#DC2626]">*</span>
+                      Date of Incident{" "}
+                      <span className="font-normal text-brand-muted">(Petsa)</span>{" "}
+                      <span className="text-[#DC2626]">*</span>
                       <FieldError show={submitted} message={errors.incidentDate} />
                     </label>
                     <input
@@ -1041,7 +1030,8 @@ export default function EncodeBlotterPage() {
 
                   <div className="sm:col-span-3">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Time <span className="text-[#DC2626]">*</span>
+                      Time <span className="font-normal text-brand-muted">(Oras)</span>{" "}
+                      <span className="text-[#DC2626]">*</span>
                       <FieldError show={submitted} message={errors.incidentTime} />
                     </label>
                     <input
@@ -1106,7 +1096,9 @@ export default function EncodeBlotterPage() {
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-4">
                   <div className="sm:col-span-6">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      NATURE OF COMPLAINT <span className="text-[#DC2626]">*</span>
+                      Nature of Complaint{" "}
+                      <span className="font-normal text-brand-muted">(Uri ng Reklamo)</span>{" "}
+                      <span className="text-[#DC2626]">*</span>
                       <FieldError show={submitted} message={errors.natureOfComplaint} />
                     </label>
                     <select
@@ -1146,7 +1138,9 @@ export default function EncodeBlotterPage() {
 
                   <div className="sm:col-span-12">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      STATEMENT OF COMPLAINT <span className="text-[#DC2626]">*</span>
+                      Statement of Complaint{" "}
+                      <span className="font-normal text-brand-muted">(Salaysay)</span>{" "}
+                      <span className="text-[#DC2626]">*</span>
                       <FieldError show={submitted} message={errors.statementOfComplaint} />
                     </label>
                     <textarea

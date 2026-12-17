@@ -63,6 +63,7 @@ export default function AdminAuditPage() {
     staff,
     createStaff,
     updateStaff,
+    resetStaffPassword,
     entries,
     refreshWorkspace,
   } = useBiis();
@@ -82,6 +83,11 @@ export default function AdminAuditPage() {
   const [staffError, setStaffError] = useState<string | null>(null);
   const [staffSuccess, setStaffSuccess] = useState<string | null>(null);
   const [confirmDeactivate, setConfirmDeactivate] = useState<StaffProfile | null>(null);
+  const [resetTarget, setResetTarget] = useState<StaffProfile | null>(null);
+  const [resetPasswordVal, setResetPasswordVal] = useState("");
+  const [showResetPw, setShowResetPw] = useState(false);
+  const [resetSaving, setResetSaving] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
   // Activity Log state
@@ -344,18 +350,33 @@ export default function AdminAuditPage() {
                         </span>
                       </td>
                       <td className="py-3.5 px-6 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          disabled={!isCaptain || isSelf || busy}
-                          onClick={() =>
-                            member.isActive
-                              ? setConfirmDeactivate(member)
-                              : handleToggleActive(member, true)
-                          }
-                          className="h-8 px-3 rounded-md border border-brand-rule text-xs font-semibold text-brand-navy hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
-                        >
-                          {busy ? "Saving..." : member.isActive ? "Deactivate" : "Reactivate"}
-                        </button>
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <button
+                            type="button"
+                            disabled={!isCaptain || isSelf || busy}
+                            onClick={() => {
+                              setResetError(null);
+                              setResetPasswordVal("");
+                              setShowResetPw(false);
+                              setResetTarget(member);
+                            }}
+                            className="h-8 px-2.5 rounded-md border border-brand-rule bg-white hover:bg-brand-gray text-brand-navy text-xs font-semibold transition-colors disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+                          >
+                            Reset Password
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!isCaptain || isSelf || busy}
+                            onClick={() =>
+                              member.isActive
+                                ? setConfirmDeactivate(member)
+                                : handleToggleActive(member, true)
+                            }
+                            className="h-8 px-3 rounded-md border border-brand-rule text-xs font-semibold text-brand-navy hover:bg-slate-100 disabled:opacity-40 cursor-pointer"
+                          >
+                            {busy ? "Saving..." : member.isActive ? "Deactivate" : "Reactivate"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -750,6 +771,114 @@ export default function AdminAuditPage() {
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* RESET STAFF PASSWORD MODAL */}
+      {resetTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/50"
+            onClick={() => setResetTarget(null)}
+          />
+          <form
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Reset password for ${resetTarget.fullName}`}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setResetError(null);
+              if (resetPasswordVal.length < 8) {
+                setResetError("Temporary password must be at least 8 characters.");
+                return;
+              }
+              setResetSaving(true);
+              const r = await resetStaffPassword(resetTarget.userId, resetPasswordVal);
+              setResetSaving(false);
+              if (!r.ok) {
+                setResetError(r.error ?? "Could not reset password.");
+                return;
+              }
+              setStaffSuccess(
+                `Password reset for ${resetTarget.fullName}. They have been signed out and can log in with the new temporary password.`
+              );
+              setResetTarget(null);
+              setResetPasswordVal("");
+            }}
+            className="relative bg-white w-full max-w-md rounded-lg border border-brand-rule p-6 space-y-4 z-10 shadow-xl"
+          >
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="font-display text-base font-bold text-brand-navy">
+                  Reset Password — {resetTarget.fullName}
+                </h3>
+                <p className="text-xs text-brand-muted mt-0.5">
+                  Set a temporary password for <strong>{resetTarget.email}</strong>. Their current
+                  sessions will be signed out.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close reset password modal"
+                onClick={() => setResetTarget(null)}
+                className="p-1 text-brand-muted hover:text-brand-navy cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label
+                htmlFor="reset-staff-pw"
+                className="block text-[11px] font-semibold uppercase tracking-wider text-brand-muted mb-1.5"
+              >
+                New Temporary Password (min. 8 characters)
+              </label>
+              <div className="relative">
+                <input
+                  id="reset-staff-pw"
+                  type={showResetPw ? "text" : "password"}
+                  required
+                  minLength={8}
+                  value={resetPasswordVal}
+                  onChange={(e) => setResetPasswordVal(e.target.value)}
+                  placeholder="Enter temporary password"
+                  className="w-full h-10 pl-3 pr-10 rounded-md bg-white border border-brand-rule text-sm text-brand-navy focus:outline-none focus:border-brand-royal"
+                />
+                <button
+                  type="button"
+                  aria-label={showResetPw ? "Hide password" : "Show password"}
+                  onClick={() => setShowResetPw((v) => !v)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-brand-muted hover:text-brand-navy"
+                >
+                  {showResetPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
+              </div>
+            </div>
+
+            {resetError && (
+              <p role="alert" className="text-xs font-semibold text-[#DC2626]">
+                {resetError}
+              </p>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setResetTarget(null)}
+                className="h-9 px-4 rounded-md bg-white hover:bg-brand-gray border border-brand-rule text-xs font-semibold text-brand-muted cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={resetSaving}
+                className="h-9 px-4 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold disabled:opacity-50 cursor-pointer"
+              >
+                {resetSaving ? "Resetting..." : "Set Temporary Password"}
+              </button>
+            </div>
+          </form>
         </div>
       )}
 

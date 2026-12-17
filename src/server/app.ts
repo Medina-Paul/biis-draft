@@ -1,5 +1,6 @@
+import crypto from "crypto";
 import { Elysia, t } from "elysia";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql as drizzleSql } from "drizzle-orm";
 import { neon } from "@neondatabase/serverless";
 import { db, schema } from "@/db";
 import {
@@ -521,6 +522,25 @@ export const app = new Elysia({ prefix: "/api" })
       const entryNo = await getNextEntryNumberFromDb();
       const id = entryNo.toLowerCase();
       const nowIso = new Date().toISOString();
+      const normalizedLogbookRef = body.logbookRef.trim() || `Book 2, p. ${entryNo.slice(-2)}`;
+
+      // Guard against duplicate physical logbook references (e.g., double-click or re-encoding the same page)
+      if (body.logbookRef.trim()) {
+        const dupRows = await db
+          .select({ entryNo: schema.blotterEntries.entryNo })
+          .from(schema.blotterEntries)
+          .where(
+            drizzleSql`lower(trim(${schema.blotterEntries.logbookRef})) = lower(${normalizedLogbookRef}) AND ${schema.blotterEntries.status} <> 'Voided'`
+          )
+          .limit(1);
+        if (dupRows[0]) {
+          set.status = 409;
+          return {
+            ok: false,
+            error: `Logbook reference "${normalizedLogbookRef}" is already used by ${dupRows[0].entryNo}. Check the page number or open ${dupRows[0].entryNo} to add Supplementary Info.`,
+          };
+        }
+      }
       const locationZone = body.withinJurisdiction
         ? body.locationZone
         : "Outside Barangay Malamig";
@@ -547,7 +567,7 @@ export const app = new Elysia({ prefix: "/api" })
       await db.insert(schema.blotterEntries).values({
         id,
         entryNo,
-        logbookRef: body.logbookRef.trim() || `Book 2, p. ${entryNo.slice(-2)}`,
+        logbookRef: normalizedLogbookRef,
         dateFiled: body.dateFiled,
         complainantName: body.complainantName.trim(),
         age: body.age ?? null,
@@ -620,7 +640,7 @@ export const app = new Elysia({ prefix: "/api" })
       const created: BlotterEntry = {
         id,
         entryNo,
-        logbookRef: body.logbookRef.trim() || `Book 2, p. ${entryNo.slice(-2)}`,
+        logbookRef: normalizedLogbookRef,
         dateFiled: body.dateFiled,
         complainantName: body.complainantName.trim(),
         age: body.age ?? null,
@@ -1529,6 +1549,82 @@ export const app = new Elysia({ prefix: "/api" })
         ),
         fullName: t.Optional(t.String()),
         isActive: t.Optional(t.Boolean()),
+      }),
+    }
+  )
+
+  // Staff management: Captain-only reset staff password (for locked-out employees)
+  .post(
+    "/staff/:userId/reset-password",
+    async ({ params, body, set }) => {
+      const authz = await requireCapability(
+        "admin",
+        `POST /api/staff/${params.userId}/reset-password`
+      );
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+      const { profile: captain } = authz;
+
+      const newPassword = body.newPassword ?? "";
+      if (newPassword.length < 8) {
+        set.status = 400;
+        return { ok: false, error: "Temporary password must be at least 8 characters." };
+      }
+
+      const existing = await db
+        .select()
+        .from(schema.staffProfiles)
+        .where(eq(schema.staffProfiles.userId, params.userId))
+        .limit(1);
+      const target = existing[0];
+      if (!target) {
+        set.status = 404;
+        return { ok: false, error: "Staff account not found." };
+      }
+
+      const salt = crypto.randomBytes(16).toString("hex");
+      const key = crypto
+        .scryptSync(newPassword.normalize("NFKC"), salt, 64, {
+          N: 16384,
+          r: 16,
+          p: 1,
+          maxmem: 128 * 16384 * 16 * 2,
+        })
+        .toString("hex");
+      const passwordHash = `${salt}:${key}`;
+
+      const sql = neon(process.env.DATABASE_URL!);
+      const updatedAccounts = (await sql`
+        UPDATE neon_auth.account
+        SET password = ${passwordHash}, "updatedAt" = NOW()
+        WHERE "userId" = ${target.userId} AND "providerId" = 'credential'
+        RETURNING id
+      `) as Array<{ id: string }>;
+
+      if (updatedAccounts.length === 0) {
+        set.status = 404;
+        return { ok: false, error: "No password login found for this staff account." };
+      }
+
+      // Revoke existing sessions so the staff member signs in fresh with the temporary password
+      await sql`DELETE FROM neon_auth.session WHERE "userId" = ${target.userId}`;
+
+      const audit = await writeAuditLog({
+        actor: captain.fullName,
+        actorId: captain.userId,
+        role: captain.role,
+        action: "PASSWORD_CHANGED",
+        entityId: target.email,
+        details: `Barangay Captain reset password for ${target.fullName} (${target.email}) and signed out active sessions.`,
+      });
+
+      return { ok: true, audit };
+    },
+    {
+      body: t.Object({
+        newPassword: t.String(),
       }),
     }
   );

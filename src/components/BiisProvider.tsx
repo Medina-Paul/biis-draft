@@ -151,6 +151,10 @@ interface BiisContextValue {
     userId: string,
     patch: { role?: UserRole; fullName?: string; isActive?: boolean }
   ) => Promise<{ ok: boolean; error?: string }>;
+  resetStaffPassword: (
+    userId: string,
+    newPassword: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   nextEntryNumber: string;
 }
 
@@ -502,6 +506,23 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
     return { ok: true };
   };
 
+  const resetStaffPassword = async (
+    userId: string,
+    newPassword: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const res = await fetch(`/api/staff/${encodeURIComponent(userId)}/reset-password`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ newPassword }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Failed to reset password." };
+    }
+    appendAudit(data.audit);
+    return { ok: true };
+  };
+
   const verifiedEntries = useMemo(
     () => entries.filter((e) => e.verificationStatus === "Verified"),
     [entries]
@@ -544,6 +565,7 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
         recordAudit,
         createStaff,
         updateStaff,
+        resetStaffPassword,
         nextEntryNumber,
       }}
     >

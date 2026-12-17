@@ -237,7 +237,9 @@ function RegistryContent() {
 
     return entries.filter((entry) => {
       if (statusFilter === "Pending Verification") {
-        if (entry.verificationStatus !== "Pending Verification") return false;
+        if (entry.verificationStatus !== "Pending Verification" || entry.status === "Voided") {
+          return false;
+        }
       } else if (statusFilter !== "ALL" && entry.status !== statusFilter) {
         return false;
       }
@@ -857,7 +859,7 @@ function RegistryContent() {
                           className="text-xs font-semibold text-brand-navy leading-4 max-h-[32px] overflow-hidden break-words"
                           title={entry.natureOfComplaint}
                         >
-                          {entry.natureOfComplaint}
+                          {entry.natureOfComplaint.replaceAll("/", "/\u200B")}
                         </div>
                         <div
                           className="flex items-start gap-1 text-xs text-brand-muted leading-[15px] min-w-0"

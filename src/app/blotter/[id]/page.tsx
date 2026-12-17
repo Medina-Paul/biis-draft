@@ -140,6 +140,7 @@ export default function BlotterDetailPage() {
   const [suppHighlighted, setSuppHighlighted] = useState(false);
   const [confirmingAddress, setConfirmingAddress] = useState(false);
   const [showVoidModal, setShowVoidModal] = useState(false);
+  const [showPrintMaskModal, setShowPrintMaskModal] = useState(false);
   const [voidReason, setVoidReason] = useState("");
   // Sensitive fields stay masked until revealed for this record (logged to audit trail).
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
@@ -383,7 +384,26 @@ export default function BlotterDetailPage() {
   // The PRINT_EXTRACT audit entry is written by useAuditOnPrint when printing starts.
   const handlePrint = () => {
     setShowMobileActions(false);
+    if (!revealed && canReveal) {
+      setShowPrintMaskModal(true);
+      return;
+    }
     window.print();
+  };
+
+  const handleRevealAndPrint = () => {
+    handleReveal();
+    setShowPrintMaskModal(false);
+    window.setTimeout(() => {
+      window.print();
+    }, 120);
+  };
+
+  const handlePrintMasked = () => {
+    setShowPrintMaskModal(false);
+    window.setTimeout(() => {
+      window.print();
+    }, 60);
   };
 
   const handleAddUpdate = (e: React.FormEvent) => {
@@ -1701,6 +1721,60 @@ export default function BlotterDetailPage() {
           {captainToolsSection}
         </aside>
       </div>
+
+      {/* Print While Masked Reminder Modal */}
+      {showPrintMaskModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Sensitive details are masked before printing"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 no-print"
+        >
+          <div
+            className="absolute inset-0 bg-black/55"
+            onClick={() => setShowPrintMaskModal(false)}
+          />
+          <div className="relative bg-white w-full max-w-md rounded-lg border-t-4 border-t-brand-royal border border-brand-rule p-6 space-y-4 z-10 shadow-xl">
+            <div className="flex items-start gap-2.5">
+              <Lock className="w-5 h-5 text-brand-royal shrink-0 mt-0.5" />
+              <div>
+                <h3 className="font-display text-base font-semibold text-brand-navy">
+                  Sensitive Details Are Still Masked
+                </h3>
+                <p className="text-xs text-brand-muted mt-1 leading-relaxed">
+                  Contact numbers, house addresses, and age are currently hidden (
+                  <strong className="text-brand-navy">***</strong>). Choose whether to reveal them
+                  before printing the official extract.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowPrintMaskModal(false)}
+                className="h-9 px-3.5 rounded-md bg-white hover:bg-brand-gray border border-brand-rule text-xs font-semibold text-brand-muted cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintMasked}
+                className="h-9 px-3.5 rounded-md bg-white hover:bg-brand-gray border border-brand-navy text-xs font-semibold text-brand-navy cursor-pointer"
+              >
+                Print Masked Copy
+              </button>
+              <button
+                type="button"
+                onClick={handleRevealAndPrint}
+                className="h-9 px-4 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Reveal &amp; Print (Logged)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Admin Void Confirmation Modal (Captain Only) */}
       {showVoidModal && (
