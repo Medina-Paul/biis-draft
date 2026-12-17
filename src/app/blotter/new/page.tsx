@@ -116,6 +116,8 @@ export default function EncodeBlotterPage() {
 
   // UI overlays
   const [showMatchDrawer, setShowMatchDrawer] = useState(false);
+  const [showSimilarModal, setShowSimilarModal] = useState(false);
+  const [confirmedSeparateIncident, setConfirmedSeparateIncident] = useState(false);
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -443,6 +445,11 @@ export default function EncodeBlotterPage() {
       return;
     }
     setValidationError(null);
+    if (sameIncidentMatches.length > 0) {
+      setConfirmedSeparateIncident(false);
+      setShowSimilarModal(true);
+      return;
+    }
     setShowReviewModal(true);
   };
 
@@ -1310,6 +1317,120 @@ export default function EncodeBlotterPage() {
                   </div>
                 </div>
               ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* POTENTIAL SIMILAR CASE CONFIRMATION MODAL */}
+      {showSimilarModal && sameIncidentMatches.length > 0 && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Possible same incident confirmation"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+        >
+          <div
+            className="absolute inset-0 bg-black/55"
+            onClick={() => setShowSimilarModal(false)}
+          />
+          <div className="relative bg-white w-full max-w-2xl border-t-4 border-t-[#D97706] border border-brand-rule z-10 max-h-[90vh] flex flex-col shadow-xl">
+            <div className="px-6 py-4 border-b border-brand-rule bg-amber-50/70 flex items-start justify-between gap-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-[#D97706] shrink-0 mt-0.5" />
+                <div>
+                  <span className="swiss-label text-[#92400E]">Duplicate Check</span>
+                  <h3 className="font-display text-lg font-bold text-brand-navy">
+                    Possible Same Incident Found
+                  </h3>
+                </div>
+              </div>
+              <button
+                type="button"
+                aria-label="Close duplicate check modal"
+                onClick={() => setShowSimilarModal(false)}
+                className="p-1 text-brand-muted hover:text-brand-navy cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-6 overflow-y-auto space-y-4">
+              <p className="text-xs text-brand-navy leading-relaxed">
+                Before creating a new blotter (
+                <strong className="tabular-nums">{nextEntryNumber}</strong>), check if this report
+                is follow-up information for an existing open or pending case below. If it is the{" "}
+                <strong>same incident</strong>, open that record to add{" "}
+                <strong>Supplementary Info</strong> instead of creating a new entry number.
+              </p>
+
+              <div className="space-y-2.5">
+                {sameIncidentMatches.map(({ entry: match, reasons }) => (
+                  <div
+                    key={match.id}
+                    className="p-3.5 rounded-md bg-amber-50/50 border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs">
+                        <span className="font-bold text-brand-navy tabular-nums">
+                          {match.entryNo}
+                        </span>
+                        <span className="text-brand-muted">{match.incidentDate}</span>
+                        <StatusBadge status={match.status} />
+                        <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-semibold">
+                          {reasons.join(" · ")}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-brand-navy break-words">
+                        {match.complainantName} vs. {match.respondentName}
+                      </p>
+                      <p className="text-xs text-brand-muted">
+                        {match.natureOfComplaint} · {match.locationZone}
+                      </p>
+                    </div>
+                    <Link
+                      href={`/blotter/${match.id}?tab=supplementary`}
+                      className="shrink-0 h-9 px-3.5 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                    >
+                      Yes, Same Incident — Add Info
+                    </Link>
+                  </div>
+                ))}
+              </div>
+
+              <label className="flex items-start gap-2.5 p-3.5 rounded-md bg-brand-gray border border-brand-rule cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={confirmedSeparateIncident}
+                  onChange={(e) => setConfirmedSeparateIncident(e.target.checked)}
+                  className="mt-0.5 accent-brand-navy"
+                />
+                <span className="text-xs text-brand-navy leading-relaxed">
+                  I checked the open record(s) above and confirm this is a{" "}
+                  <strong>separate, new incident</strong> that requires a new blotter number.
+                </span>
+              </label>
+            </div>
+
+            <div className="px-6 py-4 border-t border-brand-rule bg-brand-gray flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowSimilarModal(false)}
+                className="h-9 px-4 bg-white hover:bg-slate-50 border border-brand-rule text-xs font-bold uppercase tracking-wider text-brand-muted cursor-pointer"
+              >
+                Back to Edit
+              </button>
+              <button
+                type="button"
+                disabled={!confirmedSeparateIncident}
+                onClick={() => {
+                  setShowSimilarModal(false);
+                  setShowReviewModal(true);
+                }}
+                className="h-9 px-5 bg-[#D97706] hover:bg-[#B45309] disabled:opacity-45 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                Continue as New Blotter
+              </button>
             </div>
           </div>
         </div>
