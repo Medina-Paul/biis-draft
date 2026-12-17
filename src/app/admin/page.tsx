@@ -23,10 +23,11 @@ import {
   InfoBar,
   ToggleSwitch,
 } from "@/components/AdminPrimitives";
+import { assessDataQuality, PROVISIONAL_THRESHOLD_PERCENT } from "@/lib/analytics";
 import { can, type Capability } from "@/lib/permissions";
 import type { StaffProfile, UserRole } from "@/lib/types";
 
-type AdminTab = "staff" | "activity" | "settings";
+type AdminTab = "staff" | "activity" | "data" | "settings";
 
 const PERMISSION_ROWS: { label: string; cap: Capability }[] = [
   { label: "Overview dashboard", cap: "overview" },
@@ -65,6 +66,8 @@ export default function AdminAuditPage() {
     updateStaff,
     resetStaffPassword,
     entries,
+    verifiedEntries,
+    setThreshold,
     refreshWorkspace,
   } = useBiis();
 
@@ -96,6 +99,22 @@ export default function AdminAuditPage() {
   const [search, setSearch] = useState("");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
+
+  // Data Quality + high-activity rule (moved from Overview; same Captain-only access).
+  const canSeeReviewList = can(activeRole, "overview_full");
+  const canEditThreshold = can(activeRole, "admin");
+  const quality = useMemo(() => assessDataQuality(verifiedEntries), [verifiedEntries]);
+  const [ruleCount, setRuleCount] = useState(String(settings.threshold.count));
+  const [ruleDays, setRuleDays] = useState(String(settings.threshold.days));
+
+  const handleSaveThreshold = () => {
+    const count = Number.parseInt(ruleCount, 10);
+    const days = Number.parseInt(ruleDays, 10);
+    if (Number.isNaN(count) || Number.isNaN(days)) return;
+    setThreshold(count, days);
+    setRuleCount(String(Math.min(50, Math.max(1, count))));
+    setRuleDays(String(Math.min(365, Math.max(1, days))));
+  };
 
   const entryLinkMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -186,6 +205,7 @@ export default function AdminAuditPage() {
   const tabs: { id: AdminTab; label: string; count?: number }[] = [
     { id: "staff", label: "Staff", count: staff.length },
     { id: "activity", label: "Activity Log", count: auditLogs.length },
+    { id: "data", label: "Data & Rules" },
     { id: "settings", label: "Settings & Backup" },
   ];
 
@@ -546,7 +566,163 @@ export default function AdminAuditPage() {
         </AdminCard>
       )}
 
-      {/* TAB 3: SETTINGS & BACKUP */}
+      {/* TAB 3: DATA QUALITY & HIGH-ACTIVITY RULE */}
+      {activeTab === "data" && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <AdminCard title="Data Quality" rightSlot={<span className="text-xs font-medium text-brand-muted tabular-nums">{quality.total} checked</span>}>
+            <div className="flex items-center gap-3">
+              <p className="tabular-nums text-[34px] leading-none font-semibold text-brand-navy">
+                {Math.max(0, 100 - quality.percent)}%
+              </p>
+              {quality.provisional ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[11px] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-hidden="true" />
+                  Provisional
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[11px] font-semibold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                  Clean
+                </span>
+              )}
+            </div>
+
+            <p className="text-xs text-brand-muted mt-2.5 leading-relaxed">
+              {quality.issues.length === 0
+                ? "All verified records have complete, standardized categories and locations."
+                : `${quality.issues.length} of ${quality.total} verified records have a missing or custom category/address.`}
+            </p>
+
+            <div className="mt-4 space-y-1.5">
+              <div className="h-2 rounded-full bg-slate-100 w-full overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${
+                    quality.provisional ? "bg-amber-500" : "bg-emerald-500"
+                  }`}
+                  style={{ width: `${Math.max(0, 100 - quality.percent)}%` }}
+                />
+              </div>
+              <div className="flex items-center justify-between text-[11px] text-brand-muted tabular-nums">
+                <span>{Math.max(0, 100 - quality.percent)}% clean</span>
+                <span>
+                  {quality.percent}% need review (max {PROVISIONAL_THRESHOLD_PERCENT}%)
+                </span>
+              </div>
+            </div>
+
+            {canSeeReviewList && (
+              <div className="mt-5 pt-4 border-t border-brand-rule flex-1 flex flex-col">
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-muted">
+                    Records needing review ({quality.issues.length})
+                  </span>
+                  {quality.issues.length > 0 && (
+                    <Link
+                      href="/blotter"
+                      className="text-xs font-semibold text-brand-royal hover:text-brand-navy transition-colors"
+                    >
+                      View all
+                    </Link>
+                  )}
+                </div>
+
+                {quality.issues.length === 0 ? (
+                  <p className="text-xs text-brand-muted py-2">
+                    All verified records pass category and location checks.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-brand-rule/70">
+                    {quality.issues.slice(0, 3).map(({ entry, problems }) => {
+                      const reasonText = problems.join("; ");
+                      return (
+                        <li
+                          key={entry.id}
+                          className="h-9 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <Link
+                            href={`/blotter/${entry.id}`}
+                            className="tabular-nums font-semibold text-brand-navy hover:text-brand-royal shrink-0"
+                          >
+                            {entry.entryNo}
+                          </Link>
+                          <span
+                            className="text-brand-muted truncate min-w-0 flex-1"
+                            title={reasonText}
+                          >
+                            {reasonText}
+                          </span>
+                          <Link
+                            href={`/blotter/${entry.id}`}
+                            className="text-xs font-semibold text-brand-royal hover:text-brand-navy shrink-0"
+                          >
+                            View
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            )}
+          </AdminCard>
+
+          {canEditThreshold && (
+            <AdminCard
+              title="High-Activity Area Rule"
+              subtitle={`Currently ${settings.threshold.count}+ incidents in one zone within ${settings.threshold.days} days.`}
+            >
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                <div>
+                  <label
+                    htmlFor="rule-count"
+                    className="block text-xs text-brand-muted mb-1 whitespace-nowrap"
+                  >
+                    Incidents
+                  </label>
+                  <input
+                    id="rule-count"
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={ruleCount}
+                    onChange={(e) => setRuleCount(e.target.value)}
+                    className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-sm text-brand-navy tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="rule-days"
+                    className="block text-xs text-brand-muted mb-1 whitespace-nowrap"
+                  >
+                    Within (days)
+                  </label>
+                  <input
+                    id="rule-days"
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={ruleDays}
+                    onChange={(e) => setRuleDays(e.target.value)}
+                    className="w-full h-10 px-3 rounded-md bg-white border border-brand-rule focus:border-brand-royal focus:outline-none text-sm text-brand-navy tabular-nums"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveThreshold}
+                  className="w-full h-10 px-3 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  Save Rule
+                </button>
+              </div>
+              <p className="text-xs text-brand-muted mt-3 leading-relaxed">
+                Areas that reach this rule are listed under High-Activity Areas on the Overview page.
+              </p>
+            </AdminCard>
+          )}
+        </div>
+      )}
+
+      {/* TAB 4: SETTINGS & BACKUP */}
       {activeTab === "settings" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <AdminCard title="Modules">

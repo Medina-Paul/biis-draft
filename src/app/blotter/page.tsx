@@ -4,6 +4,7 @@ import React, { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Download,
@@ -204,7 +205,7 @@ function RegistryContent() {
   const initialStatus = searchParams.get("status") ?? "ALL";
   const initialTrack = searchParams.get("track") ?? "ALL";
 
-  const { entries: allEntries, activeRole, refreshWorkspace } = useBiis();
+  const { entries: allEntries, verifiedEntries, activeRole, refreshWorkspace } = useBiis();
   // Lupon Secretary only sees Under Mediation, Settled and CFA Issued cases.
   const entries = useMemo(
     () => allEntries.filter((e) => canViewCase(activeRole, e.status)),
@@ -220,6 +221,17 @@ function RegistryContent() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<number>(5);
   const [showLegend, setShowLegend] = useState(false);
+  const [showRepeats, setShowRepeats] = useState(false);
+
+  // Repeat Flags + Repeat Respondents (moved from Overview; same Captain-only access).
+  const canSeeRepeatFlags = can(activeRole, "overview_full");
+  const repeatRespondents = useMemo(
+    () =>
+      canSeeRepeatFlags
+        ? computeRepeatRespondents(verifiedEntries.filter((e) => e.status !== "Voided"))
+        : [],
+    [canSeeRepeatFlags, verifiedEntries]
+  );
 
   const repeatMap = useMemo(() => {
     const clusters = computeRepeatRespondents(entries.filter((e) => e.status !== "Voided"));
@@ -663,6 +675,104 @@ function RegistryContent() {
           </div>
         )}
       </section>
+
+      {/* Repeat Flags + Repeat Respondents (Captain only) */}
+      {canSeeRepeatFlags && (
+        <section className="bg-white border border-brand-rule border-t-4 border-t-[#DC2626]">
+          <div className="p-4 xl:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-4">
+              <p className="tabular-nums text-3xl font-bold text-brand-navy">
+                {String(repeatRespondents.length).padStart(2, "0")}
+              </p>
+              <div>
+                <span className="swiss-label leading-tight">Repeat Flags</span>
+                <p className="text-[11px] text-brand-muted mt-0.5 leading-tight">
+                  Similar matched names
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowRepeats((v) => !v)}
+              aria-expanded={showRepeats}
+              aria-controls="repeat-respondents-panel"
+              className={`h-9 px-3 rounded-md border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
+                showRepeats
+                  ? "bg-brand-navy text-white border-brand-navy"
+                  : "bg-white hover:bg-brand-gray border-brand-rule text-brand-muted hover:text-brand-navy"
+              }`}
+            >
+              {showRepeats ? "Hide Repeat Respondents" : "Show Repeat Respondents"}
+            </button>
+          </div>
+
+          {showRepeats && (
+            <div id="repeat-respondents-panel" className="border-t border-brand-rule p-4 xl:p-5">
+              <div className="flex items-center justify-between gap-3 mb-2">
+                <h2 className="font-display text-[17px] leading-snug font-semibold text-brand-navy">
+                  Repeat Respondents
+                </h2>
+                <span className="text-xs font-medium text-brand-muted tabular-nums">
+                  {repeatRespondents.length} flagged
+                </span>
+              </div>
+
+              {repeatRespondents.length === 0 ? (
+                <p className="text-sm text-brand-muted text-center py-6">
+                  No repeat respondent clusters detected.
+                </p>
+              ) : (
+                <div className="max-h-[340px] overflow-y-auto divide-y divide-brand-rule/80 -mx-1 px-1">
+                  {repeatRespondents.map((cluster) => (
+                    <div key={cluster.canonicalName} className="py-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p
+                          className="text-sm font-semibold text-brand-navy leading-snug break-words min-w-0"
+                          title={cluster.canonicalName}
+                        >
+                          {cluster.canonicalName}
+                        </p>
+                        <span className="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-[11px] font-semibold tabular-nums whitespace-nowrap shrink-0">
+                          {cluster.entries.length} cases
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[11px] font-medium whitespace-nowrap">
+                          {cluster.pendingCount > 0
+                            ? `${cluster.pendingCount} pending/active`
+                            : "All resolved"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setQuery(cluster.canonicalName);
+                            setPage(1);
+                            window.scrollTo({ top: 0, behavior: "smooth" });
+                          }}
+                          className="inline-flex items-center gap-0.5 text-xs font-semibold text-brand-royal hover:text-brand-navy transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <span>Inspect</span>
+                          <ArrowRight className="w-3 h-3" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {cluster.variants.length > 1 && (
+                        <p
+                          className="text-[11px] text-brand-muted leading-snug break-words"
+                          title={`Spellings: ${cluster.variants.join(" / ")}`}
+                        >
+                          Also spelled: {cluster.variants.join(" / ")}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+      )}
 
       {/* Main Registry Table (Desktop) + Stacked Cards (Tablet & Mobile) */}
       <section className="swiss-grid-card w-full overflow-hidden">
