@@ -30,7 +30,7 @@ import { can, canViewCase } from "@/lib/permissions";
 import { maskEntryAddress } from "@/lib/privacy";
 import type { AddressParts, CaseStatus, TriageTrack } from "@/lib/types";
 
-const PAGE_SIZE_OPTIONS = [10, 25, 50] as const;
+const PAGE_SIZE_OPTIONS = [5, 10, 25, 50] as const;
 
 const SHORT_ZONE_LABELS: Record<string, string> = {
   "Boni Avenue (Light Residences / Condo Corridor)": "Boni Ave · Light Residences",
@@ -218,7 +218,7 @@ function RegistryContent() {
   const [zoneFilter, setZoneFilter] = useState<string>("ALL");
   const [jurisdictionFilter, setJurisdictionFilter] = useState<string>("ALL");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState<number>(10);
+  const [pageSize, setPageSize] = useState<number>(5);
   const [showLegend, setShowLegend] = useState(false);
 
   const repeatMap = useMemo(() => {
