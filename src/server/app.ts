@@ -99,7 +99,107 @@ async function getSettingsRow(): Promise<SystemSettings> {
   };
 }
 
+let schemaEnsuredPromise: Promise<void> | null = null;
+
+/**
+ * Ensures the connected Neon branch (including Vercel production branches that
+ * differ from local .env.local) has nullable entry_no for Drafts, the 4 paper
+ * tables, and migrated 7-status values.
+ */
+async function ensurePaperSchema(): Promise<void> {
+  if (!schemaEnsuredPromise) {
+    schemaEnsuredPromise = (async () => {
+      try {
+        await db.execute(
+          drizzleSql`ALTER TABLE blotter_entries ALTER COLUMN entry_no DROP NOT NULL`
+        );
+        await db.execute(drizzleSql`
+          CREATE TABLE IF NOT EXISTS correction_requests (
+            id text PRIMARY KEY,
+            entry_id text NOT NULL REFERENCES blotter_entries(id) ON DELETE CASCADE,
+            request_type text NOT NULL,
+            field text,
+            field_label text,
+            reason text NOT NULL,
+            previous_value text NOT NULL,
+            proposed_value text NOT NULL,
+            requested_by text NOT NULL,
+            requested_by_role text NOT NULL,
+            request_status text NOT NULL DEFAULT 'Pending',
+            reviewed_by text,
+            review_notes text,
+            requested_at text NOT NULL,
+            reviewed_at text
+          )
+        `);
+        await db.execute(drizzleSql`
+          CREATE TABLE IF NOT EXISTS blotter_confirmations (
+            id text PRIMARY KEY,
+            entry_id text NOT NULL REFERENCES blotter_entries(id) ON DELETE CASCADE,
+            result text NOT NULL,
+            confirmed_by text NOT NULL,
+            assisted_by text NOT NULL,
+            assisted_by_role text NOT NULL,
+            notes text,
+            confirmed_at text NOT NULL
+          )
+        `);
+        await db.execute(drizzleSql`
+          CREATE TABLE IF NOT EXISTS supplementary_information (
+            id text PRIMARY KEY,
+            entry_id text NOT NULL REFERENCES blotter_entries(id) ON DELETE CASCADE,
+            content text NOT NULL,
+            added_by text NOT NULL,
+            added_by_role text NOT NULL,
+            date_added text NOT NULL
+          )
+        `);
+        await db.execute(drizzleSql`
+          CREATE TABLE IF NOT EXISTS record_match (
+            id text PRIMARY KEY,
+            source_entry_id text REFERENCES blotter_entries(id) ON DELETE SET NULL,
+            matched_entry_id text NOT NULL REFERENCES blotter_entries(id) ON DELETE CASCADE,
+            person_match text NOT NULL,
+            incident_match text NOT NULL,
+            verified_by text NOT NULL,
+            verified_by_role text NOT NULL,
+            verified_at text NOT NULL,
+            notes text
+          )
+        `);
+        await db.execute(drizzleSql`
+          UPDATE blotter_entries SET status = 'Pending' WHERE status = 'Active'
+        `);
+        await db.execute(drizzleSql`
+          UPDATE blotter_entries SET status = 'Referred', referred_to = COALESCE(NULLIF(trim(referred_to), ''), 'Lupon') WHERE status = 'Under Mediation'
+        `);
+        await db.execute(drizzleSql`
+          UPDATE blotter_entries SET status = 'Referred', referred_to = 'Police' WHERE status = 'Endorsed to PNP'
+        `);
+        await db.execute(drizzleSql`
+          UPDATE blotter_entries SET status = 'Referred', referred_to = COALESCE(NULLIF(trim(referred_to), ''), 'External Referral') WHERE status = 'Referred External'
+        `);
+        await db.execute(drizzleSql`
+          UPDATE blotter_entries SET status = 'Resolved' WHERE status IN ('Settled', 'CFA Issued', 'Closed')
+        `);
+      } catch (err) {
+        schemaEnsuredPromise = null;
+        console.error("ensurePaperSchema warning:", err);
+      }
+    })();
+  }
+  await schemaEnsuredPromise;
+}
+
 export const app = new Elysia({ prefix: "/api" })
+  .onError(({ error, set }) => {
+    const msg =
+      error && typeof error === "object" && "message" in error && typeof error.message === "string"
+        ? error.message
+        : "Unexpected server error";
+    if (!set.status || set.status === 200) set.status = 500;
+    return { ok: false, error: msg };
+  })
   .get("/health", () => ({ ok: true, service: "biis-elysia-api" }))
 
   // Current authenticated staff profile
@@ -157,6 +257,7 @@ export const app = new Elysia({ prefix: "/api" })
 
   // Single-request workspace bootstrap for BiisProvider
   .get("/bootstrap", async ({ set }) => {
+    await ensurePaperSchema();
     const resolved = await resolveAuthContext();
     if (!resolved.ok) {
       set.status = resolved.status;
@@ -568,6 +669,7 @@ export const app = new Elysia({ prefix: "/api" })
   .post(
     "/blotters",
     async ({ body, set }) => {
+      await ensurePaperSchema();
       const authz = await requireCapability("encode", "POST /api/blotters");
       if (!authz.ok) {
         set.status = authz.status;
@@ -1102,6 +1204,7 @@ export const app = new Elysia({ prefix: "/api" })
   .post(
     "/blotters/:id/supplementary",
     async ({ params, body, set }) => {
+      await ensurePaperSchema();
       const authz = await requireCapability(
         "supplementary_info",
         `POST /api/blotters/${params.id}/supplementary`
@@ -1238,6 +1341,7 @@ export const app = new Elysia({ prefix: "/api" })
   .post(
     "/blotters/:id/confirm",
     async ({ params, body, set }) => {
+      await ensurePaperSchema();
       const authz = await requireCapability("encode", `POST /api/blotters/${params.id}/confirm`);
       if (!authz.ok) {
         set.status = authz.status;
@@ -1396,6 +1500,7 @@ export const app = new Elysia({ prefix: "/api" })
   .post(
     "/blotters/:id/correction-requests",
     async ({ params, body, set }) => {
+      await ensurePaperSchema();
       const authz = await requireCapability(
         "request_correction",
         `POST /api/blotters/${params.id}/correction-requests`
@@ -1517,6 +1622,7 @@ export const app = new Elysia({ prefix: "/api" })
   .post(
     "/correction-requests/:reqId/review",
     async ({ params, body, set }) => {
+      await ensurePaperSchema();
       const authz = await requireCapability(
         "correct",
         `POST /api/correction-requests/${params.reqId}/review`
@@ -1636,6 +1742,7 @@ export const app = new Elysia({ prefix: "/api" })
   .post(
     "/record-matches",
     async ({ body, set }) => {
+      await ensurePaperSchema();
       const authz = await requireCapability("encode", "POST /api/record-matches");
       if (!authz.ok) {
         set.status = authz.status;
