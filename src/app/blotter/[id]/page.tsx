@@ -47,9 +47,9 @@ import {
   maskAge,
   maskContact,
 } from "@/lib/privacy";
-import type { CaseStatus, CaseUpdate } from "@/lib/types";
+import { isInactiveCaseStatus, type CaseStatus, type CaseUpdate, type CorrectionRequestType } from "@/lib/types";
 
-type SidebarTab = "timeline" | "addendum" | "related";
+type SidebarTab = "timeline" | "supplementary" | "addendum" | "related";
 
 interface MergedTimelineEvent {
   id: string;
@@ -117,6 +117,10 @@ export default function BlotterDetailPage() {
     lockEntry,
     addCaseUpdate,
     addSupplementaryInfo,
+    confirmDraftEntry,
+    updateDraftEntry,
+    submitCorrectionRequest,
+    reviewCorrectionRequest,
     confirmAddress,
     voidEntry,
     verifyEntry,
@@ -151,6 +155,14 @@ export default function BlotterDetailPage() {
   const [corrValue, setCorrValue] = useState("");
   const [corrReason, setCorrReason] = useState("");
   const [corrError, setCorrError] = useState<string | null>(null);
+  const [reqType, setReqType] = useState<CorrectionRequestType>("Correction");
+  const [reqSaving, setReqSaving] = useState(false);
+  const [reqSavedMsg, setReqSavedMsg] = useState<string | null>(null);
+  const [showDraftEdit, setShowDraftEdit] = useState(false);
+  const [draftStatement, setDraftStatement] = useState("");
+  const [draftPlace, setDraftPlace] = useState("");
+  const [confirmNote, setConfirmNote] = useState("");
+  const [confirmBusy, setConfirmBusy] = useState(false);
 
   // UI state for menus, sidebar tabs, and Captain tools accordion
   const [showMoreMenu, setShowMoreMenu] = useState(false);
@@ -169,6 +181,7 @@ export default function BlotterDetailPage() {
     if (typeof window === "undefined") return;
     const sp = new URLSearchParams(window.location.search);
     if (sp.get("tab") === "supplementary") {
+      setActiveTab("supplementary");
       setSuppHighlighted(true);
       window.setTimeout(() => {
         suppSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -331,12 +344,30 @@ export default function BlotterDetailPage() {
   const revealed = revealedFor === entry.id;
   const canReveal = can(activeRole, "reveal");
   const canVerify = can(activeRole, "verify");
-  const canLock = !entry.isLocked && entry.status !== "Voided" && can(activeRole, "lock");
-  const canVoid = can(activeRole, "void") && entry.status !== "Voided";
-  const canAddUpdate = entry.status !== "Voided" && can(activeRole, "update_status");
+  const canLock = !entry.isLocked && !isInactiveCaseStatus(entry.status) && can(activeRole, "lock");
+  const canVoid = can(activeRole, "void") && !isInactiveCaseStatus(entry.status);
+  const canAddUpdate = !isInactiveCaseStatus(entry.status) && can(activeRole, "update_status");
   const canAddSupplementary =
-    entry.status !== "Voided" && can(activeRole, "supplementary_info");
-  const canCorrect = can(activeRole, "correct") && entry.status !== "Voided";
+    entry.status === "Pending" && can(activeRole, "supplementary_info");
+  const canRequestCorrection =
+    !isInactiveCaseStatus(entry.status) && can(activeRole, "request_correction");
+  const canCorrect = can(activeRole, "correct") && !isInactiveCaseStatus(entry.status);
+  const allSupplementaryItems = [
+    ...(entry.supplementaryInfo ?? []),
+    ...entry.updates
+      .filter((u) => u.updateType === "supplementary_info")
+      .map((u) => ({
+        id: u.id,
+        entryId: entry.id,
+        content: u.notes,
+        addedBy: u.author,
+        addedByRole: u.authorRole,
+        dateAdded: u.timestamp,
+      })),
+  ];
+  const pendingEntryRequests = (entry.correctionRequests ?? []).filter(
+    (r) => r.requestStatus === "Pending"
+  );
   const statusOptions = allowedStatusChanges(activeRole);
   const updateTypeOptions = allowedUpdateTypes(activeRole);
   const effectiveUpdateType: Exclude<CaseUpdate["updateType"], "admin_void" | "supplementary_info"> =
@@ -737,134 +768,247 @@ export default function BlotterDetailPage() {
     </div>
   );
 
-  const captainToolsSection = canCorrect && (
-    !entry.isLocked ? (
-      <div className={`${CARD_CLASS} px-4 py-3 flex items-center gap-2 text-xs text-brand-muted`}>
-        <Wrench className="w-3.5 h-3.5 shrink-0 text-brand-muted/80" />
-        <span>Captain tools: Lock this record first to log formal field corrections.</span>
-      </div>
-    ) : (
-      <div className={`${CARD_CLASS} overflow-hidden`}>
-        <button
-          type="button"
-          onClick={() => setCaptainToolsOpen((o) => !o)}
-          aria-expanded={captainToolsOpen}
-          className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-brand-gray/40 transition-colors"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <Wrench className="w-4 h-4 text-brand-royal shrink-0" />
-            <div>
-              <span className="block text-xs font-semibold text-brand-navy">
-                Captain Tools · Correct Locked Entry
-              </span>
-              <span className="block text-[11px] text-brand-muted">
-                Audited post-lock field correction
-              </span>
-            </div>
-          </div>
-          <ChevronDown
-            className={`w-4 h-4 text-brand-muted shrink-0 transition-transform ${
-              captainToolsOpen ? "rotate-180" : ""
-            }`}
-          />
-        </button>
+  const handleSubmitRequest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCorrError(null);
+    setReqSavedMsg(null);
+    if (!corrReason.trim()) {
+      setCorrError("Enter a written reason for this request.");
+      return;
+    }
+    if (reqType === "Correction" && !corrValue.trim()) {
+      setCorrError("Enter the proposed replacement value.");
+      return;
+    }
+    setReqSaving(true);
+    const res = await submitCorrectionRequest(entry.id, {
+      requestType: reqType,
+      field: reqType === "Correction" ? corrField : undefined,
+      proposedValue: reqType === "Correction" ? corrValue.trim() : undefined,
+      reason: corrReason.trim(),
+    });
+    setReqSaving(false);
+    if (!res.ok) {
+      setCorrError(res.error || "Could not submit request.");
+      return;
+    }
+    setCorrValue("");
+    setCorrReason("");
+    setReqSavedMsg(`${reqType} request submitted for Barangay Captain approval.`);
+  };
 
-        {captainToolsOpen && (
-          <form
-            onSubmit={handleCorrect}
-            className="px-5 pb-5 pt-3 border-t border-brand-rule space-y-3"
-          >
-            <p className="text-xs text-brand-muted leading-relaxed">
-              A written reason is required. The previous value is kept in the timeline and the
-              change is audited.
-            </p>
+  const handleDraftAction = async (result: "Confirmed" | "For Correction" | "Discarded") => {
+    setConfirmBusy(true);
+    const res = await confirmDraftEntry(entry.id, {
+      result,
+      confirmedBy: entry.complainantName,
+      notes: confirmNote.trim() || undefined,
+    });
+    setConfirmBusy(false);
+    if (res.ok && result === "For Correction") {
+      setDraftStatement(entry.statementOfComplaint);
+      setDraftPlace(entry.placeOfIncident);
+      setShowDraftEdit(true);
+    }
+    setConfirmNote("");
+  };
 
-            <div>
-              <label htmlFor="corr-field" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
-                Field to correct
-              </label>
-              <select
-                id="corr-field"
-                value={corrField}
-                onChange={(e) => {
-                  setCorrField(e.target.value as CorrectableField);
-                  setCorrValue("");
-                }}
-                className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy"
-              >
-                {(Object.keys(CORRECTABLE_FIELDS) as CorrectableField[]).map((f) => (
-                  <option key={f} value={f}>
-                    {CORRECTABLE_FIELDS[f]}
-                  </option>
-                ))}
-              </select>
-              <p className="text-[11px] text-brand-muted mt-1">
-                Current value:{" "}
-                <strong className="text-brand-navy">{String(entry[corrField])}</strong>
+  const handleSaveDraftEdits = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setConfirmBusy(true);
+    await updateDraftEntry(entry.id, {
+      placeOfIncident: draftPlace,
+      statementOfComplaint: draftStatement,
+    });
+    setConfirmBusy(false);
+    setShowDraftEdit(false);
+  };
+
+  const supplementaryTabPanel = (
+    <div className="space-y-4">
+      <p className="text-xs text-brand-muted leading-relaxed">
+        Supplementary information is added to <strong>Pending</strong> records without changing the
+        original statement or creating a new reference number.
+      </p>
+
+      {allSupplementaryItems.length === 0 ? (
+        <p className="text-xs text-brand-muted py-4 text-center border border-dashed border-brand-rule rounded-md">
+          No supplementary information added yet.
+        </p>
+      ) : (
+        <ul className="space-y-2.5">
+          {allSupplementaryItems.map((item) => (
+            <li
+              key={item.id}
+              className="p-3 rounded-md bg-emerald-50/40 border border-emerald-200/80 space-y-1"
+            >
+              <p className="text-xs text-brand-navy whitespace-pre-wrap leading-relaxed">
+                {item.content}
               </p>
-            </div>
+              <p className="text-[11px] text-brand-muted">
+                Added by <strong className="text-brand-navy">{item.addedBy}</strong> ·{" "}
+                {formatTimelineTimestamp(item.dateAdded)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      )}
 
-            <div>
-              <label htmlFor="corr-value" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
-                Corrected value
-              </label>
-              {correctionOptions ? (
+      {canAddSupplementary ? (
+        <form onSubmit={handleAddSupplementary} className="space-y-2.5 pt-2 border-t border-brand-rule">
+          <label className={FIELD_LABEL_CLASS}>Add Supplementary Information</label>
+          <textarea
+            ref={suppTextareaRef}
+            rows={3}
+            value={suppNotes}
+            onChange={(e) => setSuppNotes(e.target.value)}
+            placeholder="Enter verified follow-up details for this Pending record..."
+            className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy focus:outline-none focus:border-brand-royal"
+          />
+          {suppError && <p className="text-xs text-rose-700 font-medium">{suppError}</p>}
+          {suppSaved && (
+            <p className="text-xs text-emerald-700 font-medium">
+              Supplementary information saved and audit-logged.
+            </p>
+          )}
+          <button
+            type="submit"
+            disabled={suppSaving}
+            className="w-full h-9 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {suppSaving ? "Saving..." : "Add Supplementary Info"}
+          </button>
+        </form>
+      ) : (
+        <p className="text-[11px] text-brand-muted italic">
+          Supplementary information can only be added by authorized staff while the record status is{" "}
+          <strong>Pending</strong>.
+        </p>
+      )}
+    </div>
+  );
+
+  const captainToolsSection = canRequestCorrection && (
+    <div className={`${CARD_CLASS} overflow-hidden`}>
+      <button
+        type="button"
+        onClick={() => setCaptainToolsOpen((o) => !o)}
+        aria-expanded={captainToolsOpen}
+        className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-brand-gray/40 transition-colors cursor-pointer"
+      >
+        <div className="flex items-center gap-2 min-w-0">
+          <Wrench className="w-4 h-4 text-brand-royal shrink-0" />
+          <div>
+            <span className="block text-xs font-semibold text-brand-navy">
+              Request Correction or Voiding
+            </span>
+            <span className="block text-[11px] text-brand-muted">
+              Saved records are never edited directly — Captain approval required
+            </span>
+          </div>
+        </div>
+        <ChevronDown
+          className={`w-4 h-4 text-brand-muted shrink-0 transition-transform ${
+            captainToolsOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
+
+      {captainToolsOpen && (
+        <form
+          onSubmit={handleSubmitRequest}
+          className="px-5 pb-5 pt-3 border-t border-brand-rule space-y-3"
+        >
+          <div>
+            <label className={`${FIELD_LABEL_CLASS} mb-1`}>Request Type</label>
+            <select
+              value={reqType}
+              onChange={(e) => setReqType(e.target.value as CorrectionRequestType)}
+              className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy"
+            >
+              <option value="Correction">Correction Request</option>
+              <option value="Voiding">Voiding Request</option>
+            </select>
+          </div>
+
+          {reqType === "Correction" && (
+            <>
+              <div>
+                <label className={`${FIELD_LABEL_CLASS} mb-1`}>Field to Correct</label>
                 <select
-                  id="corr-value"
-                  value={corrValue}
-                  onChange={(e) => setCorrValue(e.target.value)}
+                  value={corrField}
+                  onChange={(e) => {
+                    setCorrField(e.target.value as CorrectableField);
+                    setCorrValue("");
+                  }}
                   className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy"
                 >
-                  <option value="" disabled>
-                    Select from the list...
-                  </option>
-                  {correctionOptions.map((o) => (
-                    <option key={o} value={o}>
-                      {o}
+                  {(Object.keys(CORRECTABLE_FIELDS) as CorrectableField[]).map((k) => (
+                    <option key={k} value={k}>
+                      {CORRECTABLE_FIELDS[k]}
                     </option>
                   ))}
                 </select>
-              ) : (
-                <textarea
-                  id="corr-value"
-                  rows={corrField === "statementOfComplaint" ? 4 : 2}
-                  value={corrValue}
-                  onChange={(e) => setCorrValue(e.target.value)}
-                  className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed"
-                />
-              )}
-            </div>
+                <p className="text-[11px] text-brand-muted mt-1">
+                  Current value:{" "}
+                  <strong className="text-brand-navy">{String(entry[corrField])}</strong>
+                </p>
+              </div>
+              <div>
+                <label className={`${FIELD_LABEL_CLASS} mb-1`}>Proposed Value</label>
+                {correctionOptions ? (
+                  <select
+                    value={corrValue}
+                    onChange={(e) => setCorrValue(e.target.value)}
+                    className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy"
+                  >
+                    <option value="" disabled>
+                      Select from the list...
+                    </option>
+                    {correctionOptions.map((o) => (
+                      <option key={o} value={o}>
+                        {o}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <textarea
+                    rows={corrField === "statementOfComplaint" ? 4 : 2}
+                    value={corrValue}
+                    onChange={(e) => setCorrValue(e.target.value)}
+                    placeholder="Enter the corrected value..."
+                    className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed"
+                  />
+                )}
+              </div>
+            </>
+          )}
 
-            <div>
-              <label htmlFor="corr-reason" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
-                Reason for correction <span className="text-[#DC2626]">*</span>
-              </label>
-              <textarea
-                id="corr-reason"
-                rows={2}
-                value={corrReason}
-                onChange={(e) => setCorrReason(e.target.value)}
-                placeholder="e.g., Spelling differs from the paper form (Book 2, p. 5)"
-                className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy leading-relaxed"
-              />
-            </div>
+          <div>
+            <label className={`${FIELD_LABEL_CLASS} mb-1`}>Written Reason</label>
+            <textarea
+              required
+              rows={2}
+              value={corrReason}
+              onChange={(e) => setCorrReason(e.target.value)}
+              placeholder="Explain why this correction or voiding is needed..."
+              className="w-full p-2.5 rounded-md bg-white border border-brand-rule text-xs text-brand-navy"
+            />
+          </div>
 
-            {corrError && (
-              <p role="alert" className="text-xs font-semibold text-[#DC2626]">
-                {corrError}
-              </p>
-            )}
+          {corrError && <p className="text-xs text-rose-700 font-medium">{corrError}</p>}
+          {reqSavedMsg && <p className="text-xs text-emerald-700 font-medium">{reqSavedMsg}</p>}
 
-            <button
-              type="submit"
-              className="w-full h-9 rounded-md bg-brand-royal hover:bg-brand-navy text-white text-xs font-semibold transition-colors"
-            >
-              Apply Correction
-            </button>
-          </form>
-        )}
-      </div>
-    )
+          <button
+            type="submit"
+            disabled={reqSaving}
+            className="w-full h-9 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+          >
+            {reqSaving ? "Submitting..." : `Submit ${reqType} Request`}
+          </button>
+        </form>
+      )}
+    </div>
   );
 
   // Ensure activeTab is valid when Add Update isn't allowed for current role/status
@@ -1176,7 +1320,144 @@ export default function BlotterDetailPage() {
             </div>
           </section>
 
-          {/* 3b. Lupon Secretary Quick Actions (1-click access to mediation hearing / settlement / CFA) */}
+          {/* 3a. Group 4: Draft Complainant Confirmation Banner */}
+          {entry.status === "Draft" && can(activeRole, "encode") && (
+            <section className={`no-print ${CARD_CLASS} p-5 space-y-3 bg-amber-50/60 border-amber-300`}>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-brand-navy">
+                    Draft Record — Awaiting Complainant Confirmation
+                  </p>
+                  <p className="text-xs text-brand-muted mt-0.5">
+                    Review all details with <strong>{entry.complainantName}</strong>. An official
+                    reference number will only be assigned once Confirmed.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={confirmBusy}
+                    onClick={() => handleDraftAction("Confirmed")}
+                    className="h-8 px-3.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Confirmed — Assign Ref #
+                  </button>
+                  <button
+                    type="button"
+                    disabled={confirmBusy}
+                    onClick={() => handleDraftAction("For Correction")}
+                    className="h-8 px-3 rounded-md bg-white hover:bg-amber-50 border border-amber-400 text-amber-900 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    For Correction
+                  </button>
+                  <button
+                    type="button"
+                    disabled={confirmBusy}
+                    onClick={() => handleDraftAction("Discarded")}
+                    className="h-8 px-3 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                  >
+                    Discard Draft
+                  </button>
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={confirmNote}
+                onChange={(e) => setConfirmNote(e.target.value)}
+                placeholder="Optional confirmation / correction / discard note..."
+                className="w-full h-8 px-2.5 rounded-md bg-white border border-amber-200 text-xs text-brand-navy"
+              />
+
+              {showDraftEdit && (
+                <form
+                  onSubmit={handleSaveDraftEdits}
+                  className="p-3.5 rounded-md bg-white border border-brand-rule space-y-2.5"
+                >
+                  <p className="text-xs font-bold text-brand-navy">Edit Draft Before Re-Confirming</p>
+                  <div>
+                    <label className={FIELD_LABEL_CLASS}>Place of Incident</label>
+                    <input
+                      type="text"
+                      value={draftPlace}
+                      onChange={(e) => setDraftPlace(e.target.value)}
+                      className="w-full h-8 px-2.5 rounded-md border border-brand-rule text-xs text-brand-navy mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className={FIELD_LABEL_CLASS}>Statement of Complaint</label>
+                    <textarea
+                      rows={3}
+                      value={draftStatement}
+                      onChange={(e) => setDraftStatement(e.target.value)}
+                      className="w-full p-2 rounded-md border border-brand-rule text-xs text-brand-navy mt-1"
+                    />
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowDraftEdit(false)}
+                      className="h-8 px-3 rounded-md border border-brand-rule text-xs font-semibold text-brand-muted cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={confirmBusy}
+                      className="h-8 px-3.5 rounded-md bg-brand-navy text-white text-xs font-semibold cursor-pointer"
+                    >
+                      Save Draft Changes
+                    </button>
+                  </div>
+                </form>
+              )}
+            </section>
+          )}
+
+          {/* 3a2. Group 3: Inline Pending Correction/Voiding Requests for Captain */}
+          {activeRole === "captain" && pendingEntryRequests.length > 0 && (
+            <section className={`no-print ${CARD_CLASS} p-4 space-y-2.5 bg-blue-50/50 border-blue-200`}>
+              <p className="text-xs font-bold text-brand-navy">
+                Pending {pendingEntryRequests.length === 1 ? "Request" : "Requests"} Awaiting Captain Review
+              </p>
+              {pendingEntryRequests.map((req) => (
+                <div
+                  key={req.id}
+                  className="p-3 rounded-md bg-white border border-brand-rule flex flex-wrap items-center justify-between gap-2 text-xs"
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <p className="font-semibold text-brand-navy">
+                      {req.requestType}
+                      {req.fieldLabel ? ` · ${req.fieldLabel}` : ""}:{" "}
+                      <span className="line-through text-brand-muted">{req.previousValue}</span> →{" "}
+                      <span>{req.proposedValue}</span>
+                    </p>
+                    <p className="text-[11px] text-brand-muted">
+                      By {req.requestedBy} · Reason: {req.reason}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => reviewCorrectionRequest(req.id, "Approved")}
+                      className="h-7 px-2.5 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer"
+                    >
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => reviewCorrectionRequest(req.id, "Rejected")}
+                      className="h-7 px-2.5 rounded bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-[11px] font-semibold cursor-pointer"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
+
+          {/* 3b. Lupon Quick Actions */}
           {activeRole === "lupon" && entry.status !== "Voided" && (
             <section className={`no-print ${CARD_CLASS} px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 bg-indigo-50/40 border-indigo-200/80`}>
               <div>
@@ -1667,6 +1948,25 @@ export default function BlotterDetailPage() {
                 </span>
               </button>
 
+              <button
+                type="button"
+                role="tab"
+                aria-selected={effectiveTab === "supplementary"}
+                onClick={() => setActiveTab("supplementary")}
+                className={`flex-1 min-w-0 px-1.5 py-3 text-[11px] xl:text-xs font-semibold inline-flex items-center justify-center gap-1 border-b-2 transition-colors whitespace-nowrap ${
+                  effectiveTab === "supplementary"
+                    ? "border-brand-navy text-brand-navy bg-white"
+                    : "border-transparent text-brand-muted hover:text-brand-navy"
+                }`}
+              >
+                <span>Supp. Info</span>
+                {allSupplementaryItems.length > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-[10px] font-bold tabular-nums shrink-0">
+                    {allSupplementaryItems.length}
+                  </span>
+                )}
+              </button>
+
               {canAddUpdate && (
                 <button
                   type="button"
@@ -1707,6 +2007,7 @@ export default function BlotterDetailPage() {
 
             <div className="p-5 max-h-[calc(100vh-16rem)] overflow-y-auto">
               {effectiveTab === "timeline" && timelinePanel}
+              {effectiveTab === "supplementary" && supplementaryTabPanel}
               {effectiveTab === "addendum" && addendumPanel}
               {effectiveTab === "related" && relatedPanel}
             </div>

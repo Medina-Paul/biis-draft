@@ -3,18 +3,22 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { authClient } from "@/lib/auth/client";
-import type {
-  AddressParts,
-  AuditLogEntry,
-  BlotterEntry,
-  CaseStatus,
-  CaseUpdate,
-  ReadinessChecklist,
-  StaffProfile,
-  SystemSettings,
-  TriageTrack,
-  UserRole,
-  VerificationStatus,
+import {
+  isInactiveCaseStatus,
+  type AddressParts,
+  type AuditLogEntry,
+  type BlotterEntry,
+  type CaseStatus,
+  type CaseUpdate,
+  type ConfirmationResult,
+  type CorrectionRequest,
+  type CorrectionRequestType,
+  type ReadinessChecklist,
+  type StaffProfile,
+  type SystemSettings,
+  type TriageTrack,
+  type UserRole,
+  type VerificationStatus,
 } from "@/lib/types";
 import type { CorrectableField } from "@/lib/corrections";
 
@@ -49,16 +53,16 @@ export const ROLE_META: Record<
     description: "Encode blotter forms, run repeat-match lookup, print extracts & referrals",
   },
   lupon: {
-    label: "Lupon Secretary",
+    label: "Lupon",
     short: "LUPON",
-    actorName: "Lupon Secretary",
-    description: "Manage mediation hearings, settlements, and Certificate to File Action (CFA)",
+    actorName: "Lupon",
+    description: "View and update cases referred to the Lupon",
   },
   bantay_bayan: {
-    label: "Bantay Bayan Chief",
+    label: "Bantay Bayan (Barangay Tanod)",
     short: "BANTAY",
-    actorName: "Bantay Bayan Chief",
-    description: "Review active dispatches and view area-level Barangay Malamig hotspot counts",
+    actorName: "Bantay Bayan (Barangay Tanod)",
+    description: "View incident frequency by area, with no personal information",
   },
   captain: {
     label: "Barangay Captain / Admin",
@@ -94,6 +98,7 @@ export interface NewBlotterInput {
   withinJurisdiction: boolean;
   triageTrack: TriageTrack;
   status: CaseStatus;
+  saveAsDraft?: boolean;
   referredTo?: string;
   sourceMode: "manual" | "ocr_assisted";
   scanImageDataUrl?: string;
@@ -110,6 +115,7 @@ interface BiisContextValue {
   pendingVerificationCount: number;
   repeatRespondentCount: number | null;
   auditLogs: AuditLogEntry[];
+  correctionRequests: CorrectionRequest[];
   settings: SystemSettings;
   staff: StaffProfile[];
   signOut: () => Promise<void>;
@@ -118,6 +124,50 @@ interface BiisContextValue {
     input: NewBlotterInput,
     opts?: { onDateError?: (message: string) => void }
   ) => Promise<BlotterEntry | null>;
+  confirmDraftEntry: (
+    id: string,
+    payload: {
+      result: ConfirmationResult;
+      confirmedBy?: string;
+      notes?: string;
+      targetStatus?: CaseStatus;
+    }
+  ) => Promise<{ ok: boolean; entryNo?: string; status?: CaseStatus; error?: string }>;
+  updateDraftEntry: (
+    id: string,
+    patch: Partial<{
+      complainantName: string;
+      complainantAddress: string;
+      complainantContact: string;
+      respondentName: string;
+      respondentAddress: string;
+      respondentContact: string;
+      placeOfIncident: string;
+      natureOfComplaint: string;
+      statementOfComplaint: string;
+    }>
+  ) => Promise<{ ok: boolean; error?: string }>;
+  submitCorrectionRequest: (
+    entryId: string,
+    payload: {
+      requestType: CorrectionRequestType;
+      field?: CorrectableField;
+      proposedValue?: string;
+      reason: string;
+    }
+  ) => Promise<{ ok: boolean; error?: string }>;
+  reviewCorrectionRequest: (
+    reqId: string,
+    decision: "Approved" | "Rejected",
+    reviewNotes?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
+  recordMatchVerification: (payload: {
+    sourceEntryId?: string;
+    matchedEntryId: string;
+    personMatch: "same_person" | "different_person";
+    incidentMatch: "same_incident" | "different_incident";
+    notes?: string;
+  }) => Promise<{ ok: boolean; error?: string }>;
   lockEntry: (id: string) => Promise<void>;
   addCaseUpdate: (
     id: string,
@@ -171,6 +221,7 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
   const [entries, setEntries] = useState<BlotterEntry[]>([]);
   const [repeatRespondentCount, setRepeatRespondentCount] = useState<number | null>(null);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
+  const [correctionRequests, setCorrectionRequests] = useState<CorrectionRequest[]>([]);
   const [settings, setSettings] = useState<SystemSettings>(DEFAULT_SETTINGS);
   const [staff, setStaff] = useState<StaffProfile[]>([]);
   const [hydrated, setHydrated] = useState(false);
@@ -195,6 +246,7 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
         );
         setSettings(data.settings ?? DEFAULT_SETTINGS);
         setAuditLogs(data.auditLogs ?? []);
+        setCorrectionRequests(data.correctionRequests ?? []);
         setStaff(data.staff ?? []);
       }
     } catch {
@@ -373,8 +425,121 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
       return { ok: false, error: data.error || "Could not add supplementary info." };
     }
     setEntries((prev) =>
-      prev.map((e) => (e.id === id ? { ...e, updates: [...e.updates, data.update] } : e))
+      prev.map((e) =>
+        e.id === id
+          ? {
+              ...e,
+              supplementaryInfo: [...(e.supplementaryInfo ?? []), data.supplementaryInfo],
+            }
+          : e
+      )
     );
+    appendAudit(data.audit);
+    return { ok: true };
+  };
+
+  const confirmDraftEntry: BiisContextValue["confirmDraftEntry"] = async (id, payload) => {
+    const res = await fetch(`/api/blotters/${encodeURIComponent(id)}/confirm`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Could not process confirmation." };
+    }
+    setEntries((prev) =>
+      prev.map((e) =>
+        e.id === id
+          ? {
+              ...e,
+              entryNo: data.entryNo ?? e.entryNo,
+              status: data.status ?? e.status,
+              confirmations: [...(e.confirmations ?? []), data.confirmation],
+              statusHistory: [...(e.statusHistory ?? []), ...(data.statusHistory ?? [])],
+            }
+          : e
+      )
+    );
+    appendAudit(data.audit);
+    return { ok: true, entryNo: data.entryNo, status: data.status };
+  };
+
+  const updateDraftEntry: BiisContextValue["updateDraftEntry"] = async (id, patch) => {
+    const res = await fetch(`/api/blotters/${encodeURIComponent(id)}/draft`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Could not update draft." };
+    }
+    setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, ...data.updated } : e)));
+    return { ok: true };
+  };
+
+  const submitCorrectionRequest: BiisContextValue["submitCorrectionRequest"] = async (
+    entryId,
+    payload
+  ) => {
+    const res = await fetch(
+      `/api/blotters/${encodeURIComponent(entryId)}/correction-requests`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Could not submit request." };
+    }
+    setCorrectionRequests((prev) => [data.request, ...prev]);
+    setEntries((prev) =>
+      prev.map((e) =>
+        e.id === entryId
+          ? { ...e, correctionRequests: [data.request, ...(e.correctionRequests ?? [])] }
+          : e
+      )
+    );
+    appendAudit(data.audit);
+    return { ok: true };
+  };
+
+  const reviewCorrectionRequest: BiisContextValue["reviewCorrectionRequest"] = async (
+    reqId,
+    decision,
+    reviewNotes
+  ) => {
+    const res = await fetch(
+      `/api/correction-requests/${encodeURIComponent(reqId)}/review`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, reviewNotes }),
+      }
+    );
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Could not review request." };
+    }
+    await loadBootstrap();
+    return { ok: true };
+  };
+
+  const recordMatchVerification: BiisContextValue["recordMatchVerification"] = async (
+    payload
+  ) => {
+    const res = await fetch("/api/record-matches", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return { ok: false, error: data.error || "Could not save match verification." };
+    }
     appendAudit(data.audit);
     return { ok: true };
   };
@@ -540,7 +705,8 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
   const pendingVerificationCount = useMemo(
     () =>
       entries.filter(
-        (e) => e.verificationStatus === "Pending Verification" && e.status !== "Voided"
+        (e) =>
+          e.verificationStatus === "Pending Verification" && !isInactiveCaseStatus(e.status)
       ).length,
     [entries]
   );
@@ -556,11 +722,17 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
         pendingVerificationCount,
         repeatRespondentCount,
         auditLogs,
+        correctionRequests,
         settings,
         staff,
         signOut,
         refreshWorkspace: loadBootstrap,
         addEntry,
+        confirmDraftEntry,
+        updateDraftEntry,
+        submitCorrectionRequest,
+        reviewCorrectionRequest,
+        recordMatchVerification,
         lockEntry,
         addCaseUpdate,
         addSupplementaryInfo,

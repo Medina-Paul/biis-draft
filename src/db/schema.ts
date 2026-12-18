@@ -1,5 +1,7 @@
+import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   doublePrecision,
   index,
   integer,
@@ -13,6 +15,9 @@ import type {
   AuditLogEntry,
   CaseStatus,
   CaseUpdate,
+  ConfirmationResult,
+  CorrectionRequestStatus,
+  CorrectionRequestType,
   ReadinessChecklist,
   StatusHistoryItem,
   ThresholdRule,
@@ -21,22 +26,32 @@ import type {
   VerificationStatus,
 } from "@/lib/types";
 
-export const staffProfiles = pgTable("staff_profiles", {
-  userId: text("user_id").primaryKey(),
-  email: text("email").notNull().unique(),
-  fullName: text("full_name").notNull(),
-  role: text("role").$type<UserRole>().notNull(),
-  isActive: boolean("is_active").notNull().default(true),
-  createdBy: text("created_by"),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-});
+export const staffProfiles = pgTable(
+  "staff_profiles",
+  {
+    userId: text("user_id").primaryKey(),
+    email: text("email").notNull().unique(),
+    fullName: text("full_name").notNull(),
+    role: text("role").$type<UserRole>().notNull(),
+    isActive: boolean("is_active").notNull().default(true),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check(
+      "staff_profiles_role_check",
+      sql`${table.role} IN ('captain', 'desk_officer', 'lupon', 'bantay_bayan')`
+    ),
+  ]
+);
 
 export const blotterEntries = pgTable(
   "blotter_entries",
   {
     id: text("id").primaryKey(),
-    entryNo: text("entry_no").notNull().unique(),
+    /** Assigned only when a Draft is confirmed and registered; null for Draft/Discarded records. */
+    entryNo: text("entry_no").unique(),
     logbookRef: text("logbook_ref").notNull(),
     dateFiled: text("date_filed").notNull(),
     complainantName: text("complainant_name").notNull(),
@@ -168,3 +183,93 @@ export const systemSettings = pgTable("system_settings", {
   threshold: jsonb("threshold").$type<ThresholdRule>().notNull(),
   lastBackupAt: text("last_backup_at").notNull(),
 });
+
+/** Group 3: Pending / reviewed correction and voiding requests (no direct edits or deletions). */
+export const correctionRequests = pgTable(
+  "correction_requests",
+  {
+    id: text("id").primaryKey(),
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => blotterEntries.id, { onDelete: "cascade" }),
+    requestType: text("request_type").$type<CorrectionRequestType>().notNull(),
+    field: text("field"),
+    fieldLabel: text("field_label"),
+    reason: text("reason").notNull(),
+    previousValue: text("previous_value").notNull(),
+    proposedValue: text("proposed_value").notNull(),
+    requestedBy: text("requested_by").notNull(),
+    requestedByRole: text("requested_by_role").$type<UserRole>().notNull(),
+    requestStatus: text("request_status")
+      .$type<CorrectionRequestStatus>()
+      .notNull()
+      .default("Pending"),
+    reviewedBy: text("reviewed_by"),
+    reviewNotes: text("review_notes"),
+    requestedAt: text("requested_at").notNull(),
+    reviewedAt: text("reviewed_at"),
+  },
+  (table) => [
+    index("correction_requests_entry_idx").on(table.entryId),
+    index("correction_requests_status_idx").on(table.requestStatus),
+  ]
+);
+
+/** Group 4: Complainant confirmation records (Confirmed, For Correction, or Discarded). */
+export const blotterConfirmations = pgTable(
+  "blotter_confirmations",
+  {
+    id: text("id").primaryKey(),
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => blotterEntries.id, { onDelete: "cascade" }),
+    result: text("result").$type<ConfirmationResult>().notNull(),
+    confirmedBy: text("confirmed_by").notNull(),
+    assistedBy: text("assisted_by").notNull(),
+    assistedByRole: text("assisted_by_role").$type<UserRole>().notNull(),
+    notes: text("notes"),
+    confirmedAt: text("confirmed_at").notNull(),
+  },
+  (table) => [index("blotter_confirmations_entry_idx").on(table.entryId)]
+);
+
+/** Group 5: Dedicated supplementary information table for Pending records. */
+export const supplementaryInformation = pgTable(
+  "supplementary_information",
+  {
+    id: text("id").primaryKey(),
+    entryId: text("entry_id")
+      .notNull()
+      .references(() => blotterEntries.id, { onDelete: "cascade" }),
+    content: text("content").notNull(),
+    addedBy: text("added_by").notNull(),
+    addedByRole: text("added_by_role").$type<UserRole>().notNull(),
+    dateAdded: text("date_added").notNull(),
+  },
+  (table) => [index("supplementary_info_entry_idx").on(table.entryId)]
+);
+
+/** Group 5: Match verification results (same/different person & incident, who verified, when). */
+export const recordMatch = pgTable(
+  "record_match",
+  {
+    id: text("id").primaryKey(),
+    sourceEntryId: text("source_entry_id").references(() => blotterEntries.id, {
+      onDelete: "set null",
+    }),
+    matchedEntryId: text("matched_entry_id")
+      .notNull()
+      .references(() => blotterEntries.id, { onDelete: "cascade" }),
+    personMatch: text("person_match")
+      .$type<"same_person" | "different_person">()
+      .notNull(),
+    incidentMatch: text("incident_match")
+      .$type<"same_incident" | "different_incident">()
+      .notNull(),
+    verifiedBy: text("verified_by").notNull(),
+    verifiedByRole: text("verified_by_role").$type<UserRole>().notNull(),
+    verifiedAt: text("verified_at").notNull(),
+    notes: text("notes"),
+  },
+  (table) => [index("record_match_matched_idx").on(table.matchedEntryId)]
+);

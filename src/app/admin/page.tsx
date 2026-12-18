@@ -27,7 +27,7 @@ import { assessDataQuality, PROVISIONAL_THRESHOLD_PERCENT } from "@/lib/analytic
 import { can, type Capability } from "@/lib/permissions";
 import type { StaffProfile, UserRole } from "@/lib/types";
 
-type AdminTab = "staff" | "activity" | "data" | "settings";
+type AdminTab = "staff" | "requests" | "activity" | "data" | "settings";
 
 const PERMISSION_ROWS: { label: string; cap: Capability }[] = [
   { label: "Overview dashboard", cap: "overview" },
@@ -39,8 +39,9 @@ const PERMISSION_ROWS: { label: string; cap: Capability }[] = [
   { label: "Update case status", cap: "update_status" },
   { label: "Hotspot map", cap: "heatmap" },
   { label: "Export masked CSV", cap: "export" },
-  { label: "Correct locked entry", cap: "correct" },
-  { label: "Void records", cap: "void" },
+  { label: "Request correction / void", cap: "request_correction" },
+  { label: "Approve corrections", cap: "correct" },
+  { label: "Approve voiding", cap: "void" },
   { label: "Admin & activity log", cap: "admin" },
 ];
 
@@ -49,8 +50,8 @@ const PAGE_SIZE = 25;
 function humanizeLogDetails(text: string): string {
   return text
     .replace(/\bdesk_officer\b/g, "Desk Officer")
-    .replace(/\bbantay_bayan\b/g, "Bantay Bayan Chief")
-    .replace(/\blupon\b/g, "Lupon Secretary")
+    .replace(/\bbantay_bayan\b/g, "Bantay Bayan (Barangay Tanod)")
+    .replace(/\blupon\b/g, "Lupon")
     .replace(/\bcaptain\b/g, "Barangay Captain");
 }
 
@@ -59,6 +60,8 @@ export default function AdminAuditPage() {
     settings,
     toggleSetting,
     auditLogs,
+    correctionRequests,
+    reviewCorrectionRequest,
     activeRole,
     currentUser,
     staff,
@@ -202,8 +205,22 @@ export default function AdminAuditPage() {
     setConfirmDeactivate(null);
   };
 
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+  const [reviewNoteMap, setReviewNoteMap] = useState<Record<string, string>>({});
+  const pendingRequestsCount = useMemo(
+    () => correctionRequests.filter((r) => r.requestStatus === "Pending").length,
+    [correctionRequests]
+  );
+
+  const handleReviewRequest = async (reqId: string, decision: "Approved" | "Rejected") => {
+    setReviewingId(reqId);
+    await reviewCorrectionRequest(reqId, decision, reviewNoteMap[reqId] ?? "");
+    setReviewingId(null);
+  };
+
   const tabs: { id: AdminTab; label: string; count?: number }[] = [
     { id: "staff", label: "Staff", count: staff.length },
+    { id: "requests", label: "Requests", count: pendingRequestsCount },
     { id: "activity", label: "Activity Log", count: auditLogs.length },
     { id: "data", label: "Data & Rules" },
     { id: "settings", label: "Settings & Backup" },
@@ -252,6 +269,112 @@ export default function AdminAuditPage() {
           })}
         </nav>
       </div>
+
+      {/* TAB 1b: PENDING CORRECTION & VOIDING REQUESTS (Group 3) */}
+      {activeTab === "requests" && (
+        <AdminCard
+          title="Correction & Voiding Requests"
+          noBodyPadding
+        >
+          {correctionRequests.length === 0 ? (
+            <div className="p-8 text-center text-xs text-brand-muted">
+              No correction or voiding requests have been submitted yet.
+            </div>
+          ) : (
+            <div className="divide-y divide-brand-rule/80">
+              {correctionRequests.map((req) => {
+                const isPending = req.requestStatus === "Pending";
+                const busy = reviewingId === req.id;
+                return (
+                  <div key={req.id} className="p-5 flex flex-col gap-3 bg-white">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            req.requestType === "Voiding"
+                              ? "bg-rose-50 text-rose-700"
+                              : "bg-blue-50 text-blue-700"
+                          }`}
+                        >
+                          {req.requestType}
+                        </span>
+                        <Link
+                          href={`/blotter/${req.entryId}`}
+                          className="text-xs font-bold text-brand-navy hover:text-brand-royal underline"
+                        >
+                          {req.entryNo || req.entryId}
+                        </Link>
+                        {req.fieldLabel && (
+                          <span className="text-xs text-brand-muted">· {req.fieldLabel}</span>
+                        )}
+                      </div>
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          req.requestStatus === "Pending"
+                            ? "bg-amber-50 text-amber-800"
+                            : req.requestStatus === "Approved"
+                            ? "bg-emerald-50 text-emerald-700"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {req.requestStatus}
+                      </span>
+                    </div>
+
+                    <div className="text-xs text-brand-navy space-y-1">
+                      <p>
+                        <span className="text-brand-muted">Change:</span>{" "}
+                        <span className="line-through text-brand-muted">{req.previousValue || "—"}</span>{" "}
+                        → <span className="font-semibold">{req.proposedValue}</span>
+                      </p>
+                      <p>
+                        <span className="text-brand-muted">Reason:</span> {req.reason}
+                      </p>
+                      <p className="text-[11px] text-brand-muted">
+                        Requested by <strong className="text-brand-navy">{req.requestedBy}</strong> ({ROLE_META[req.requestedByRole].label}) on{" "}
+                        {formatAuditTimestamp(req.requestedAt).full}
+                        {req.reviewedBy && req.reviewedAt && (
+                          <> · Reviewed by <strong className="text-brand-navy">{req.reviewedBy}</strong> on {formatAuditTimestamp(req.reviewedAt).full}</>
+                        )}
+                      </p>
+                    </div>
+
+                    {isPending && isCaptain && (
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <input
+                          type="text"
+                          value={reviewNoteMap[req.id] ?? ""}
+                          onChange={(e) =>
+                            setReviewNoteMap((prev) => ({ ...prev, [req.id]: e.target.value }))
+                          }
+                          placeholder="Optional Captain review note..."
+                          className="flex-1 min-w-[200px] h-8 px-2.5 rounded-md border border-brand-rule text-xs text-brand-navy focus:outline-none focus:border-brand-royal"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewRequest(req.id, "Approved")}
+                          className="h-8 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          {busy ? "Saving..." : "Approve"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => handleReviewRequest(req.id, "Rejected")}
+                          className="h-8 px-3 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold cursor-pointer disabled:opacity-50"
+                        >
+                          Reject
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </AdminCard>
+      )}
 
       {/* TAB 1: STAFF */}
       {activeTab === "staff" && (
@@ -1117,7 +1240,7 @@ export default function AdminAuditPage() {
                 </tbody>
               </table>
               <p className="px-5 py-3 text-[11px] text-brand-muted border-t border-brand-rule bg-slate-50/70">
-                Note: Lupon Secretary only views cases with status Referred to Lupon, and can set them to Resolved or Withdrawn with remarks.
+                Note: Lupon only views cases with status Referred to Lupon, and can set them to Resolved or Withdrawn with remarks.
               </p>
             </div>
           </div>

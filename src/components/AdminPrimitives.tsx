@@ -238,7 +238,42 @@ const AUDIT_ACTION_MAP: Record<
   CORRECTION: {
     label: "Correction",
     category: "edit",
-    description: "Captain applied a reasoned post-lock field correction.",
+    description: "Captain approved and applied a reasoned field correction.",
+  },
+  CREATE_DRAFT: {
+    label: "Create draft",
+    category: "edit",
+    description: "Saved an initial blotter draft awaiting complainant confirmation.",
+  },
+  CONFIRM_ENTRY: {
+    label: "Confirm entry",
+    category: "edit",
+    description: "Recorded complainant confirmation result and registered official reference number.",
+  },
+  DISCARD_DRAFT: {
+    label: "Discard draft",
+    category: "critical",
+    description: "Marked an unconfirmed draft as Discarded (retained in records).",
+  },
+  REQUEST_CORRECTION: {
+    label: "Correction request",
+    category: "edit",
+    description: "Submitted a formal correction request for Captain review.",
+  },
+  REQUEST_VOID: {
+    label: "Voiding request",
+    category: "critical",
+    description: "Submitted a formal voiding request for Captain review.",
+  },
+  REVIEW_REQUEST: {
+    label: "Review request",
+    category: "edit",
+    description: "Captain approved or rejected a pending correction or voiding request.",
+  },
+  VERIFY_MATCH: {
+    label: "Verify match",
+    category: "view",
+    description: "Recorded staff verification of a possible person/incident match.",
   },
   LOCK_ENTRY: {
     label: "Lock entry",

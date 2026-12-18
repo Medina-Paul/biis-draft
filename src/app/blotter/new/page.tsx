@@ -61,7 +61,7 @@ function FieldError({ show, message }: { show: boolean; message?: string }) {
 
 export default function EncodeBlotterPage() {
   const router = useRouter();
-  const { entries, settings, addEntry, nextEntryNumber } = useBiis();
+  const { entries, settings, addEntry, recordMatchVerification, nextEntryNumber } = useBiis();
 
   // Philippine date and time (Asia/Manila), never UTC or the device's own time zone.
   // Recomputed on every render so it stays correct across midnight.
@@ -130,6 +130,9 @@ export default function EncodeBlotterPage() {
   const [showMatchDrawer, setShowMatchDrawer] = useState(false);
   const [showSimilarModal, setShowSimilarModal] = useState(false);
   const [confirmedSeparateIncident, setConfirmedSeparateIncident] = useState(false);
+  const [matchPersonChoice, setMatchPersonChoice] = useState<"same_person" | "different_person">(
+    "same_person"
+  );
   const [showReviewModal, setShowReviewModal] = useState(false);
   const [validationError, setValidationError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
@@ -511,7 +514,8 @@ export default function EncodeBlotterPage() {
       statementOfComplaint,
       withinJurisdiction,
       triageTrack,
-      status: derivedStatus,
+      status: "Draft",
+      saveAsDraft: true,
       referredTo: derivedReferredTo,
       sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
       scanImageDataUrl: scanObjectKey ? undefined : (scanPreviewUrl || undefined),
@@ -1440,14 +1444,54 @@ export default function EncodeBlotterPage() {
                         {match.natureOfComplaint} · {match.locationZone}
                       </p>
                     </div>
-                    <Link
-                      href={`/blotter/${match.id}?tab=supplementary`}
-                      className="shrink-0 h-9 px-3.5 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors"
-                    >
-                      Yes, Same Incident — Add Info
-                    </Link>
+                    {match.status === "Pending" ? (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          await recordMatchVerification({
+                            matchedEntryId: match.id,
+                            personMatch: "same_person",
+                            incidentMatch: "same_incident",
+                            notes: "Verified as same incident during intake; adding supplementary info.",
+                          });
+                          router.push(`/blotter/${match.id}?tab=supplementary`);
+                        }}
+                        className="shrink-0 h-9 px-3.5 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        Yes, Same Incident — Add Supplementary Info
+                      </button>
+                    ) : (
+                      <Link
+                        href={`/blotter/${match.id}`}
+                        className="shrink-0 h-9 px-3.5 rounded-md bg-white hover:bg-slate-50 border border-brand-rule text-brand-navy text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                      >
+                        View Existing ({match.status})
+                      </Link>
+                    )}
                   </div>
                 ))}
+              </div>
+
+              <div className="p-3 rounded-md bg-white border border-brand-rule flex flex-wrap items-center gap-4 text-xs">
+                <span className="font-semibold text-brand-navy">Person match verification:</span>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="matchPersonChoice"
+                    checked={matchPersonChoice === "same_person"}
+                    onChange={() => setMatchPersonChoice("same_person")}
+                  />
+                  <span>Same person (different incident)</span>
+                </label>
+                <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="matchPersonChoice"
+                    checked={matchPersonChoice === "different_person"}
+                    onChange={() => setMatchPersonChoice("different_person")}
+                  />
+                  <span>Different person</span>
+                </label>
               </div>
 
               <label className="flex items-start gap-2.5 p-3.5 rounded-md bg-brand-gray border border-brand-rule cursor-pointer">
@@ -1475,13 +1519,21 @@ export default function EncodeBlotterPage() {
               <button
                 type="button"
                 disabled={!confirmedSeparateIncident}
-                onClick={() => {
+                onClick={async () => {
+                  if (sameIncidentMatches[0]) {
+                    await recordMatchVerification({
+                      matchedEntryId: sameIncidentMatches[0].entry.id,
+                      personMatch: matchPersonChoice,
+                      incidentMatch: "different_incident",
+                      notes: "Verified as separate incident before creating new draft.",
+                    });
+                  }
                   setShowSimilarModal(false);
                   setShowReviewModal(true);
                 }}
                 className="h-9 px-5 bg-[#D97706] hover:bg-[#B45309] disabled:opacity-45 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
-                Continue as New Blotter
+                Continue as New Draft
               </button>
             </div>
           </div>
@@ -1498,9 +1550,9 @@ export default function EncodeBlotterPage() {
           <div className="relative bg-white w-full max-w-2xl border-t-4 border-t-brand-royal border border-brand-rule z-10 max-h-[90vh] flex flex-col">
             <div className="px-6 py-4 border-b border-brand-rule flex items-center justify-between">
               <div>
-                <span className="swiss-label text-brand-royal">Pre-Save Verification</span>
+                <span className="swiss-label text-brand-royal">Draft Review</span>
                 <h3 className="font-display text-lg font-bold text-brand-navy">
-                  Confirm Blotter Entry ({nextEntryNumber})
+                  Save Blotter Draft (Reference # assigned on Complainant Confirmation)
                 </h3>
               </div>
               <button
@@ -1601,7 +1653,7 @@ export default function EncodeBlotterPage() {
                 onClick={handleConfirmSave}
                 className="h-9 px-5 bg-brand-navy hover:bg-brand-royal text-white text-xs font-bold uppercase tracking-wider transition-colors disabled:opacity-60"
               >
-                {saving ? "Saving..." : "Save Official Record"}
+                {saving ? "Saving Draft..." : "Save as Draft for Confirmation"}
               </button>
             </div>
           </div>

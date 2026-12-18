@@ -170,6 +170,9 @@ export interface BlotterEntry {
   verifiedAt?: string;
   statusHistory?: StatusHistoryItem[];
   corrections?: CorrectionRecord[];
+  correctionRequests?: CorrectionRequest[];
+  confirmations?: BlotterConfirmation[];
+  supplementaryInfo?: SupplementaryInfoItem[];
   /** Structured address parts. Absent on older records, which keep their full address string. */
   complainantAddressParts?: AddressParts;
   respondentAddressParts?: AddressParts;
@@ -180,6 +183,62 @@ export interface BlotterEntry {
   lockedAt?: string;
   encodedBy: string;
   updates: CaseUpdate[];
+}
+
+export type CorrectionRequestType = "Correction" | "Voiding";
+export type CorrectionRequestStatus = "Pending" | "Approved" | "Rejected";
+
+export interface CorrectionRequest {
+  id: string;
+  entryId: string;
+  entryNo?: string;
+  requestType: CorrectionRequestType;
+  field?: string;
+  fieldLabel?: string;
+  reason: string;
+  previousValue: string;
+  proposedValue: string;
+  requestedBy: string;
+  requestedByRole: UserRole;
+  requestStatus: CorrectionRequestStatus;
+  reviewedBy?: string;
+  reviewNotes?: string;
+  requestedAt: string;
+  reviewedAt?: string;
+}
+
+export type ConfirmationResult = "Confirmed" | "For Correction" | "Discarded";
+
+export interface BlotterConfirmation {
+  id: string;
+  entryId: string;
+  result: ConfirmationResult;
+  confirmedBy: string;
+  assistedBy: string;
+  assistedByRole: UserRole;
+  notes?: string;
+  confirmedAt: string;
+}
+
+export interface SupplementaryInfoItem {
+  id: string;
+  entryId: string;
+  content: string;
+  addedBy: string;
+  addedByRole: UserRole;
+  dateAdded: string;
+}
+
+export interface RecordMatchItem {
+  id: string;
+  sourceEntryId?: string;
+  matchedEntryId: string;
+  personMatch: "same_person" | "different_person";
+  incidentMatch: "same_incident" | "different_incident";
+  verifiedBy: string;
+  verifiedByRole: UserRole;
+  verifiedAt: string;
+  notes?: string;
 }
 
 export interface AuditLogEntry {
@@ -215,7 +274,14 @@ export interface AuditLogEntry {
     | "PASSWORD_CHANGED"
     | "SNAPSHOT_EXPORT"
     | "ADD_SUPPLEMENTARY"
-    | "CONFIRM_ADDRESS";
+    | "CONFIRM_ADDRESS"
+    | "CREATE_DRAFT"
+    | "CONFIRM_ENTRY"
+    | "DISCARD_DRAFT"
+    | "REQUEST_CORRECTION"
+    | "REQUEST_VOID"
+    | "REVIEW_REQUEST"
+    | "VERIFY_MATCH";
   entityId: string;
   details: string;
 }

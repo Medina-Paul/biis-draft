@@ -24,11 +24,16 @@ import {
   normalizeLegacyCaseStatus,
   type AddressParts,
   type AuditLogEntry,
+  type BlotterConfirmation,
   type BlotterEntry,
   type CaseStatus,
   type CaseUpdate,
+  type ConfirmationResult,
+  type CorrectionRequest,
+  type CorrectionRequestType,
   type ReadinessChecklist,
   type StatusHistoryItem,
+  type SupplementaryInfoItem,
   type SystemSettings,
   type TriageTrack,
   type UserRole,
@@ -161,7 +166,7 @@ export const app = new Elysia({ prefix: "/api" })
     const { profile } = resolved;
     const isAdmin = can(profile.role, "admin");
 
-    const [rawEntries, settings, auditRows, staffRows] = await Promise.all([
+    const [rawEntries, settings, auditRows, staffRows, reqRows] = await Promise.all([
       fetchAllBlotterEntries(profile.role),
       getSettingsRow(),
       isAdmin
@@ -177,7 +182,36 @@ export const app = new Elysia({ prefix: "/api" })
             .from(schema.staffProfiles)
             .orderBy(schema.staffProfiles.role, schema.staffProfiles.fullName)
         : Promise.resolve([]),
+      can(profile.role, "request_correction")
+        ? db
+            .select()
+            .from(schema.correctionRequests)
+            .orderBy(desc(schema.correctionRequests.requestedAt))
+            .catch(() => [])
+        : Promise.resolve([]),
     ]);
+
+    const entryNoById = new Map<string, string>();
+    for (const e of rawEntries) entryNoById.set(e.id, e.entryNo);
+
+    const correctionRequests: CorrectionRequest[] = reqRows.map((r) => ({
+      id: r.id,
+      entryId: r.entryId,
+      entryNo: entryNoById.get(r.entryId),
+      requestType: r.requestType,
+      field: r.field ?? undefined,
+      fieldLabel: r.fieldLabel ?? undefined,
+      reason: r.reason,
+      previousValue: r.previousValue,
+      proposedValue: r.proposedValue,
+      requestedBy: r.requestedBy,
+      requestedByRole: r.requestedByRole,
+      requestStatus: r.requestStatus,
+      reviewedBy: r.reviewedBy ?? undefined,
+      reviewNotes: r.reviewNotes ?? undefined,
+      requestedAt: r.requestedAt,
+      reviewedAt: r.reviewedAt ?? undefined,
+    }));
 
     const repeatRespondentCount = computeRepeatRespondents(
       rawEntries.filter(
@@ -206,6 +240,7 @@ export const app = new Elysia({ prefix: "/api" })
       settings,
       auditLogs,
       staff: staffRows.map(serializeStaffProfile),
+      correctionRequests,
     };
   })
 
@@ -554,10 +589,16 @@ export const app = new Elysia({ prefix: "/api" })
         return { ok: false, error: firstDateError, fieldErrors: dateErrors };
       }
 
-      const entryNo = await getNextEntryNumberFromDb();
-      const id = entryNo.toLowerCase();
+      const isDraft = body.saveAsDraft === true || body.status === "Draft";
+      const assignedEntryNo = isDraft ? null : await getNextEntryNumberFromDb();
+      const id = assignedEntryNo
+        ? assignedEntryNo.toLowerCase()
+        : `draft-${crypto.randomUUID().slice(0, 8)}`;
+      const displayEntryNo = assignedEntryNo ?? "DRAFT";
       const nowIso = new Date().toISOString();
-      const normalizedLogbookRef = body.logbookRef.trim() || `Book 2, p. ${entryNo.slice(-2)}`;
+      const normalizedLogbookRef =
+        body.logbookRef.trim() ||
+        (assignedEntryNo ? `Book 2, p. ${assignedEntryNo.slice(-2)}` : "Draft Intake");
 
       // Guard against duplicate physical logbook references (e.g., double-click or re-encoding the same page)
       if (body.logbookRef.trim()) {
@@ -572,14 +613,14 @@ export const app = new Elysia({ prefix: "/api" })
           set.status = 409;
           return {
             ok: false,
-            error: `Logbook reference "${normalizedLogbookRef}" is already used by ${dupRows[0].entryNo}. Check the page number or open ${dupRows[0].entryNo} to add Supplementary Info.`,
+            error: `Logbook reference "${normalizedLogbookRef}" is already used by ${dupRows[0].entryNo ?? "a draft record"}. Check the page number or open it to add Supplementary Info.`,
           };
         }
       }
       const locationZone = body.withinJurisdiction
         ? body.locationZone
         : "Outside Barangay Malamig";
-      const coords = getZoneCoords(locationZone, entryNo);
+      const coords = getZoneCoords(locationZone, displayEntryNo);
 
       const complainantAddressParts = body.complainantAddressParts as AddressParts | undefined;
       const respondentAddressParts = body.isUnidentified
@@ -597,11 +638,11 @@ export const app = new Elysia({ prefix: "/api" })
       const verificationStatus = body.verificationStatus as VerificationStatus;
       const sourceMode = body.sourceMode as "manual" | "ocr_assisted";
       const triageTrack = body.triageTrack as TriageTrack;
-      const status = body.status as CaseStatus;
+      const status: CaseStatus = isDraft ? "Draft" : (body.status as CaseStatus);
 
       await db.insert(schema.blotterEntries).values({
         id,
-        entryNo,
+        entryNo: assignedEntryNo,
         logbookRef: normalizedLogbookRef,
         dateFiled: body.dateFiled,
         complainantName: body.complainantName.trim(),
@@ -644,18 +685,20 @@ export const app = new Elysia({ prefix: "/api" })
       });
 
       const initialUpdate: CaseUpdate = {
-        id: `${entryNo}-u1`,
+        id: `${id}-u1`,
         timestamp: nowIso,
         author: profile.fullName,
         authorRole: profile.role,
         updateType: "status_change",
-        notes: `Encoded via ${
-          sourceMode === "ocr_assisted"
-            ? verificationStatus === "Verified"
-              ? "OCR-assisted extraction (verified against the paper form)"
-              : "OCR-assisted extraction (PENDING VERIFICATION)"
-            : "direct 1:1 manual intake"
-        } (${body.logbookRef || "Physical Form"}) and triaged to ${triageTrack}.`,
+        notes: isDraft
+          ? `Saved as Draft awaiting complainant confirmation (${normalizedLogbookRef}).`
+          : `Encoded via ${
+              sourceMode === "ocr_assisted"
+                ? verificationStatus === "Verified"
+                  ? "OCR-assisted extraction (verified against the paper form)"
+                  : "OCR-assisted extraction (PENDING VERIFICATION)"
+                : "direct 1:1 manual intake"
+            } (${body.logbookRef || "Physical Form"}) and referred to ${body.referredTo || triageTrack}.`,
       };
 
       await db.insert(schema.caseUpdates).values({
@@ -667,14 +710,20 @@ export const app = new Elysia({ prefix: "/api" })
         actor: profile.fullName,
         actorId: profile.userId,
         role: profile.role,
-        action: sourceMode === "ocr_assisted" ? "OCR_EXTRACT" : "CREATE_ENTRY",
-        entityId: entryNo,
-        details: `Created blotter ${entryNo} (${body.natureOfComplaint}) — Triaged to ${triageTrack}. Record state: ${verificationStatus}.`,
+        action: isDraft
+          ? "CREATE_DRAFT"
+          : sourceMode === "ocr_assisted"
+          ? "OCR_EXTRACT"
+          : "CREATE_ENTRY",
+        entityId: displayEntryNo === "DRAFT" ? id : displayEntryNo,
+        details: isDraft
+          ? `Created blotter draft (${body.natureOfComplaint}) awaiting complainant confirmation.`
+          : `Created blotter ${displayEntryNo} (${body.natureOfComplaint}) — Referred to ${body.referredTo || triageTrack}. Record state: ${verificationStatus}.`,
       });
 
       const created: BlotterEntry = {
         id,
-        entryNo,
+        entryNo: displayEntryNo,
         logbookRef: normalizedLogbookRef,
         dateFiled: body.dateFiled,
         complainantName: body.complainantName.trim(),
@@ -715,6 +764,9 @@ export const app = new Elysia({ prefix: "/api" })
         updates: [initialUpdate],
         statusHistory: [],
         corrections: [],
+        correctionRequests: [],
+        confirmations: [],
+        supplementaryInfo: [],
       };
 
       return { ok: true, entry: created, audit };
@@ -743,6 +795,7 @@ export const app = new Elysia({ prefix: "/api" })
         withinJurisdiction: t.Boolean(),
         triageTrack: t.String(),
         status: t.String(),
+        saveAsDraft: t.Optional(t.Boolean()),
         referredTo: t.Optional(t.String()),
         sourceMode: t.Union([t.Literal("manual"), t.Literal("ocr_assisted")]),
         scanImageDataUrl: t.Optional(t.String()),
@@ -807,7 +860,7 @@ export const app = new Elysia({ prefix: "/api" })
       actorId: profile.userId,
       role: profile.role,
       action: "VERIFY_ENTRY",
-      entityId: target.entryNo,
+      entityId: target.entryNo ?? target.id,
       details: "Confirmed OCR-extracted fields against the physical form. State: Verified.",
     });
 
@@ -847,7 +900,7 @@ export const app = new Elysia({ prefix: "/api" })
       actorId: profile.userId,
       role: profile.role,
       action: "CONFIRM_ADDRESS",
-      entityId: target.entryNo,
+      entityId: target.entryNo ?? target.id,
       details: "Confirmed unlisted street address as accurate and cleared review flag.",
     });
 
@@ -895,7 +948,7 @@ export const app = new Elysia({ prefix: "/api" })
       actorId: profile.userId,
       role: profile.role,
       action: "LOCK_ENTRY",
-      entityId: target.entryNo,
+      entityId: target.entryNo ?? target.id,
       details: "Finalized and locked original blotter narrative.",
     });
 
@@ -949,9 +1002,9 @@ export const app = new Elysia({ prefix: "/api" })
         return { ok: false, error: `Role ${profile.role} cannot set status to ${body.newStatus}.` };
       }
 
-      if (body.newTrack && profile.role !== "captain") {
+      if (body.newTrack && profile.role !== "captain" && profile.role !== "desk_officer") {
         set.status = 403;
-        return { ok: false, error: "Only the Barangay Captain may change triage track." };
+        return { ok: false, error: "Only the Barangay Captain or Desk Officer may change Referred To." };
       }
 
       const nowIso = new Date().toISOString();
@@ -1026,7 +1079,7 @@ export const app = new Elysia({ prefix: "/api" })
         actorId: profile.userId,
         role: profile.role,
         action: "ADD_UPDATE",
-        entityId: target.entryNo,
+        entityId: target.entryNo ?? target.id,
         details: `Added ${body.updateType.replace("_", " ")} update${
           body.newStatus ? ` (Status → ${body.newStatus})` : ""
         }.`,
@@ -1075,36 +1128,553 @@ export const app = new Elysia({ prefix: "/api" })
         set.status = 404;
         return { ok: false, error: "Blotter record not found." };
       }
-      if (target.status === "Voided" || target.status === "Discarded") {
+      const normalizedTarget = normalizeLegacyCaseStatus(
+        target.status,
+        target.triageTrack,
+        target.referredTo
+      );
+      if (normalizedTarget.status !== "Pending") {
         set.status = 400;
-        return { ok: false, error: "Cannot add supplementary info to a voided or discarded record." };
+        return {
+          ok: false,
+          error: "Supplementary information can only be added to records with status Pending.",
+        };
       }
 
       const nowIso = new Date().toISOString();
-      const update: CaseUpdate = {
-        id: `${target.entryNo}-supp-${Date.now()}`,
-        timestamp: nowIso,
-        author: profile.fullName,
-        authorRole: profile.role,
-        updateType: "supplementary_info",
-        notes: trimmedNotes,
+      const suppItem: SupplementaryInfoItem = {
+        id: `${target.id}-supp-${Date.now()}`,
+        entryId: target.id,
+        content: trimmedNotes,
+        addedBy: profile.fullName,
+        addedByRole: profile.role,
+        dateAdded: nowIso,
       };
-      await db.insert(schema.caseUpdates).values({ ...update, entryId: target.id });
+      await db.insert(schema.supplementaryInformation).values(suppItem);
 
+      const entityRef = target.entryNo ?? target.id;
       const audit = await writeAuditLog({
         actor: profile.fullName,
         actorId: profile.userId,
         role: profile.role,
         action: "ADD_SUPPLEMENTARY",
-        entityId: target.entryNo,
-        details: `Added supplementary info to ${target.entryNo}: ${trimmedNotes.slice(0, 140)}`,
+        entityId: entityRef,
+        details: `Added supplementary info to ${entityRef}: ${trimmedNotes.slice(0, 140)}`,
       });
 
-      return { ok: true, update, audit };
+      return { ok: true, supplementaryInfo: suppItem, audit };
     },
     {
       body: t.Object({
         notes: t.String(),
+      }),
+    }
+  )
+
+  // Group 4: Update a Draft record's details before confirmation (never allowed on registered records)
+  .patch(
+    "/blotters/:id/draft",
+    async ({ params, body, set }) => {
+      const authz = await requireCapability("encode", `PATCH /api/blotters/${params.id}/draft`);
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+
+      const rows = await db
+        .select()
+        .from(schema.blotterEntries)
+        .where(eq(schema.blotterEntries.id, params.id))
+        .limit(1);
+      const target = rows[0];
+      if (!target) {
+        set.status = 404;
+        return { ok: false, error: "Draft blotter not found." };
+      }
+      if (target.status !== "Draft") {
+        set.status = 403;
+        return {
+          ok: false,
+          error: "Registered records cannot be edited directly. Submit a Correction Request instead.",
+        };
+      }
+
+      const patch: Record<string, unknown> = {};
+      if (body.complainantName !== undefined) patch.complainantName = body.complainantName.trim();
+      if (body.complainantAddress !== undefined) patch.complainantAddress = body.complainantAddress.trim();
+      if (body.complainantContact !== undefined) patch.complainantContact = body.complainantContact.trim();
+      if (body.respondentName !== undefined) patch.respondentName = body.respondentName.trim();
+      if (body.respondentAddress !== undefined) patch.respondentAddress = body.respondentAddress.trim();
+      if (body.respondentContact !== undefined) patch.respondentContact = body.respondentContact.trim();
+      if (body.placeOfIncident !== undefined) patch.placeOfIncident = body.placeOfIncident.trim();
+      if (body.natureOfComplaint !== undefined) patch.natureOfComplaint = body.natureOfComplaint;
+      if (body.statementOfComplaint !== undefined) patch.statementOfComplaint = body.statementOfComplaint.trim();
+
+      if (Object.keys(patch).length > 0) {
+        await db
+          .update(schema.blotterEntries)
+          .set(patch)
+          .where(eq(schema.blotterEntries.id, target.id));
+      }
+
+      return { ok: true, updated: patch };
+    },
+    {
+      body: t.Object({
+        complainantName: t.Optional(t.String()),
+        complainantAddress: t.Optional(t.String()),
+        complainantContact: t.Optional(t.String()),
+        respondentName: t.Optional(t.String()),
+        respondentAddress: t.Optional(t.String()),
+        respondentContact: t.Optional(t.String()),
+        placeOfIncident: t.Optional(t.String()),
+        natureOfComplaint: t.Optional(t.String()),
+        statementOfComplaint: t.Optional(t.String()),
+      }),
+    }
+  )
+
+  // Group 4: Complainant confirmation step (Confirmed -> assigns entryNo, For Correction -> stays Draft, Discarded -> Discarded)
+  .post(
+    "/blotters/:id/confirm",
+    async ({ params, body, set }) => {
+      const authz = await requireCapability("encode", `POST /api/blotters/${params.id}/confirm`);
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+      const { profile } = authz;
+
+      const rows = await db
+        .select()
+        .from(schema.blotterEntries)
+        .where(eq(schema.blotterEntries.id, params.id))
+        .limit(1);
+      const target = rows[0];
+      if (!target) {
+        set.status = 404;
+        return { ok: false, error: "Blotter draft not found." };
+      }
+      if (target.status !== "Draft") {
+        set.status = 400;
+        return { ok: false, error: "Only Draft records can be confirmed or discarded." };
+      }
+
+      const nowIso = new Date().toISOString();
+      const result = body.result as ConfirmationResult;
+      const confirmedBy = (body.confirmedBy || target.complainantName).trim();
+      const confirmation: BlotterConfirmation = {
+        id: `${target.id}-conf-${Date.now()}`,
+        entryId: target.id,
+        result,
+        confirmedBy,
+        assistedBy: profile.fullName,
+        assistedByRole: profile.role,
+        notes: body.notes?.trim() || undefined,
+        confirmedAt: nowIso,
+      };
+      await db.insert(schema.blotterConfirmations).values({
+        ...confirmation,
+        notes: confirmation.notes ?? null,
+      });
+
+      let assignedEntryNo = target.entryNo ?? null;
+      let nextStatus: CaseStatus = "Draft";
+      let statusHistItem: StatusHistoryItem | undefined;
+
+      if (result === "Confirmed") {
+        assignedEntryNo = assignedEntryNo ?? (await getNextEntryNumberFromDb());
+        const wantsReferred =
+          target.triageTrack === "Police" ||
+          target.triageTrack === "PNP Endorsement" ||
+          target.triageTrack === "External Referral" ||
+          body.targetStatus === "Referred";
+        nextStatus = wantsReferred ? "Referred" : "Pending";
+        const coords = getZoneCoords(target.locationZone, assignedEntryNo);
+        await db
+          .update(schema.blotterEntries)
+          .set({
+            entryNo: assignedEntryNo,
+            status: nextStatus,
+            lat: target.withinJurisdiction ? coords.lat : null,
+            lng: target.withinJurisdiction ? coords.lng : null,
+          })
+          .where(eq(schema.blotterEntries.id, target.id));
+
+        statusHistItem = {
+          id: `${target.id}-h-confirm-${Date.now()}`,
+          timestamp: nowIso,
+          actor: profile.fullName,
+          role: profile.role,
+          kind: "status",
+          from: "Draft",
+          to: nextStatus,
+          referredTo: target.referredTo ?? undefined,
+          reason: `Confirmed by complainant ${confirmedBy} (assisted by ${profile.fullName}). Assigned ${assignedEntryNo}.`,
+        };
+        await db.insert(schema.statusHistory).values({
+          id: statusHistItem.id,
+          entryId: target.id,
+          timestamp: statusHistItem.timestamp,
+          actor: statusHistItem.actor,
+          role: statusHistItem.role,
+          kind: statusHistItem.kind,
+          fromValue: statusHistItem.from,
+          toValue: statusHistItem.to,
+          referredTo: statusHistItem.referredTo ?? null,
+          reason: statusHistItem.reason,
+        });
+      } else if (result === "Discarded") {
+        nextStatus = "Discarded";
+        await db
+          .update(schema.blotterEntries)
+          .set({ status: "Discarded" })
+          .where(eq(schema.blotterEntries.id, target.id));
+
+        statusHistItem = {
+          id: `${target.id}-h-discard-${Date.now()}`,
+          timestamp: nowIso,
+          actor: profile.fullName,
+          role: profile.role,
+          kind: "status",
+          from: "Draft",
+          to: "Discarded",
+          reason: body.notes?.trim() || `Draft discarded by ${profile.fullName}.`,
+        };
+        await db.insert(schema.statusHistory).values({
+          id: statusHistItem.id,
+          entryId: target.id,
+          timestamp: statusHistItem.timestamp,
+          actor: statusHistItem.actor,
+          role: statusHistItem.role,
+          kind: statusHistItem.kind,
+          fromValue: statusHistItem.from,
+          toValue: statusHistItem.to,
+          referredTo: null,
+          reason: statusHistItem.reason,
+        });
+      }
+
+      const audit = await writeAuditLog({
+        actor: profile.fullName,
+        actorId: profile.userId,
+        role: profile.role,
+        action: result === "Discarded" ? "DISCARD_DRAFT" : "CONFIRM_ENTRY",
+        entityId: assignedEntryNo ?? target.id,
+        details:
+          result === "Confirmed"
+            ? `Complainant ${confirmedBy} confirmed draft; registered as ${assignedEntryNo} (${nextStatus}).`
+            : result === "Discarded"
+            ? `Draft discarded (status set to Discarded; record retained).`
+            : `Complainant ${confirmedBy} marked draft For Correction.${body.notes ? ` Notes: ${body.notes.trim()}` : ""}`,
+      });
+
+      return {
+        ok: true,
+        entryNo: assignedEntryNo ?? "DRAFT",
+        status: nextStatus,
+        confirmation,
+        statusHistory: statusHistItem ? [statusHistItem] : [],
+        audit,
+      };
+    },
+    {
+      body: t.Object({
+        result: t.Union([
+          t.Literal("Confirmed"),
+          t.Literal("For Correction"),
+          t.Literal("Discarded"),
+        ]),
+        confirmedBy: t.Optional(t.String()),
+        notes: t.Optional(t.String()),
+        targetStatus: t.Optional(t.String()),
+      }),
+    }
+  )
+
+  // Group 3: Submit a Correction or Voiding request (Desk Officer or Captain; Captain reviews)
+  .post(
+    "/blotters/:id/correction-requests",
+    async ({ params, body, set }) => {
+      const authz = await requireCapability(
+        "request_correction",
+        `POST /api/blotters/${params.id}/correction-requests`
+      );
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+      const { profile } = authz;
+
+      const rows = await db
+        .select()
+        .from(schema.blotterEntries)
+        .where(eq(schema.blotterEntries.id, params.id))
+        .limit(1);
+      const target = rows[0];
+      if (!target) {
+        set.status = 404;
+        return { ok: false, error: "Blotter record not found." };
+      }
+      if (isInactiveCaseStatus(target.status)) {
+        set.status = 400;
+        return { ok: false, error: "Cannot submit a request on a Draft, Voided, or Discarded record." };
+      }
+
+      const requestType = body.requestType as CorrectionRequestType;
+      const reason = body.reason.trim();
+      if (!reason) {
+        set.status = 400;
+        return { ok: false, error: "A written reason is required." };
+      }
+
+      let field: string | null = null;
+      let fieldLabel: string | null = null;
+      let previousValue = "";
+      let proposedValue = "";
+
+      if (requestType === "Correction") {
+        const f = body.field as CorrectableField;
+        const proposed = (body.proposedValue ?? "").trim();
+        if (!(f in CORRECTABLE_FIELDS) || !proposed) {
+          set.status = 400;
+          return { ok: false, error: "Select a valid field and enter the proposed value." };
+        }
+        field = f;
+        fieldLabel = CORRECTABLE_FIELDS[f];
+        previousValue = String(target[f] ?? "");
+        proposedValue = proposed;
+        if (previousValue === proposedValue) {
+          set.status = 400;
+          return { ok: false, error: "Proposed value matches the current value." };
+        }
+      } else {
+        previousValue = target.status;
+        proposedValue = "Voided";
+      }
+
+      const nowIso = new Date().toISOString();
+      const reqId = `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await db.insert(schema.correctionRequests).values({
+        id: reqId,
+        entryId: target.id,
+        requestType,
+        field,
+        fieldLabel,
+        reason,
+        previousValue,
+        proposedValue,
+        requestedBy: profile.fullName,
+        requestedByRole: profile.role,
+        requestStatus: "Pending",
+        reviewedBy: null,
+        reviewNotes: null,
+        requestedAt: nowIso,
+        reviewedAt: null,
+      });
+
+      const createdReq: CorrectionRequest = {
+        id: reqId,
+        entryId: target.id,
+        entryNo: target.entryNo ?? "DRAFT",
+        requestType,
+        field: field ?? undefined,
+        fieldLabel: fieldLabel ?? undefined,
+        reason,
+        previousValue,
+        proposedValue,
+        requestedBy: profile.fullName,
+        requestedByRole: profile.role,
+        requestStatus: "Pending",
+        requestedAt: nowIso,
+      };
+
+      const audit = await writeAuditLog({
+        actor: profile.fullName,
+        actorId: profile.userId,
+        role: profile.role,
+        action: requestType === "Voiding" ? "REQUEST_VOID" : "REQUEST_CORRECTION",
+        entityId: target.entryNo ?? target.id,
+        details:
+          requestType === "Voiding"
+            ? `Submitted Voiding request. Reason: ${reason}`
+            : `Submitted Correction request on ${fieldLabel} ("${previousValue}" → "${proposedValue}"). Reason: ${reason}`,
+      });
+
+      return { ok: true, request: createdReq, audit };
+    },
+    {
+      body: t.Object({
+        requestType: t.Union([t.Literal("Correction"), t.Literal("Voiding")]),
+        field: t.Optional(t.String()),
+        proposedValue: t.Optional(t.String()),
+        reason: t.String(),
+      }),
+    }
+  )
+
+  // Group 3: Captain approves or rejects a pending Correction / Voiding request
+  .post(
+    "/correction-requests/:reqId/review",
+    async ({ params, body, set }) => {
+      const authz = await requireCapability(
+        "correct",
+        `POST /api/correction-requests/${params.reqId}/review`
+      );
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+      const { profile } = authz;
+
+      const reqRows = await db
+        .select()
+        .from(schema.correctionRequests)
+        .where(eq(schema.correctionRequests.id, params.reqId))
+        .limit(1);
+      const req = reqRows[0];
+      if (!req) {
+        set.status = 404;
+        return { ok: false, error: "Correction request not found." };
+      }
+      if (req.requestStatus !== "Pending") {
+        set.status = 400;
+        return { ok: false, error: `Request has already been ${req.requestStatus.toLowerCase()}.` };
+      }
+
+      const entryRows = await db
+        .select()
+        .from(schema.blotterEntries)
+        .where(eq(schema.blotterEntries.id, req.entryId))
+        .limit(1);
+      const target = entryRows[0];
+      if (!target) {
+        set.status = 404;
+        return { ok: false, error: "Associated blotter record not found." };
+      }
+
+      const nowIso = new Date().toISOString();
+      const decision = body.decision;
+      const reviewNotes = body.reviewNotes?.trim() || null;
+
+      await db
+        .update(schema.correctionRequests)
+        .set({
+          requestStatus: decision,
+          reviewedBy: profile.fullName,
+          reviewNotes,
+          reviewedAt: nowIso,
+        })
+        .where(eq(schema.correctionRequests.id, req.id));
+
+      if (decision === "Approved") {
+        if (req.requestType === "Correction" && req.field && req.field in CORRECTABLE_FIELDS) {
+          const patch: Record<string, unknown> = { [req.field]: req.proposedValue };
+          if (req.field === "locationZone") {
+            const coords = getZoneCoords(req.proposedValue, target.entryNo ?? target.id);
+            patch.lat = target.withinJurisdiction ? coords.lat : null;
+            patch.lng = target.withinJurisdiction ? coords.lng : null;
+          }
+          await db
+            .update(schema.blotterEntries)
+            .set(patch)
+            .where(eq(schema.blotterEntries.id, target.id));
+
+          await db.insert(schema.correctionRecords).values({
+            id: `${target.id}-corr-${Date.now()}`,
+            entryId: target.id,
+            timestamp: nowIso,
+            actor: profile.fullName,
+            role: profile.role,
+            field: req.field,
+            fieldLabel: req.fieldLabel ?? req.field,
+            previousValue: req.previousValue,
+            newValue: req.proposedValue,
+            reason: `${req.reason}${reviewNotes ? ` (Captain note: ${reviewNotes})` : ""}`,
+          });
+        } else if (req.requestType === "Voiding") {
+          await db
+            .update(schema.blotterEntries)
+            .set({ status: "Voided" })
+            .where(eq(schema.blotterEntries.id, target.id));
+
+          await db.insert(schema.statusHistory).values({
+            id: `${target.id}-h-void-${Date.now()}`,
+            entryId: target.id,
+            timestamp: nowIso,
+            actor: profile.fullName,
+            role: profile.role,
+            kind: "status",
+            fromValue: target.status,
+            toValue: "Voided",
+            referredTo: null,
+            reason: `Approved voiding request by ${req.requestedBy}: ${req.reason}`,
+          });
+        }
+      }
+
+      const audit = await writeAuditLog({
+        actor: profile.fullName,
+        actorId: profile.userId,
+        role: profile.role,
+        action: "REVIEW_REQUEST",
+        entityId: target.entryNo ?? target.id,
+        details: `${decision} ${req.requestType} request (${req.id}) submitted by ${req.requestedBy}.${reviewNotes ? ` Notes: ${reviewNotes}` : ""}`,
+      });
+
+      return { ok: true, decision, reviewedBy: profile.fullName, reviewedAt: nowIso, audit };
+    },
+    {
+      body: t.Object({
+        decision: t.Union([t.Literal("Approved"), t.Literal("Rejected")]),
+        reviewNotes: t.Optional(t.String()),
+      }),
+    }
+  )
+
+  // Group 5: Persist match verification result to record_match table
+  .post(
+    "/record-matches",
+    async ({ body, set }) => {
+      const authz = await requireCapability("encode", "POST /api/record-matches");
+      if (!authz.ok) {
+        set.status = authz.status;
+        return { ok: false, error: authz.error };
+      }
+      const { profile } = authz;
+
+      const nowIso = new Date().toISOString();
+      const id = `match-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      await db.insert(schema.recordMatch).values({
+        id,
+        sourceEntryId: body.sourceEntryId ?? null,
+        matchedEntryId: body.matchedEntryId,
+        personMatch: body.personMatch,
+        incidentMatch: body.incidentMatch,
+        verifiedBy: profile.fullName,
+        verifiedByRole: profile.role,
+        verifiedAt: nowIso,
+        notes: body.notes?.trim() || null,
+      });
+
+      const audit = await writeAuditLog({
+        actor: profile.fullName,
+        actorId: profile.userId,
+        role: profile.role,
+        action: "VERIFY_MATCH",
+        entityId: body.matchedEntryId,
+        details: `Verified possible match against ${body.matchedEntryId}: ${body.personMatch}, ${body.incidentMatch}.`,
+      });
+
+      return { ok: true, id, verifiedAt: nowIso, audit };
+    },
+    {
+      body: t.Object({
+        sourceEntryId: t.Optional(t.String()),
+        matchedEntryId: t.String(),
+        personMatch: t.Union([t.Literal("same_person"), t.Literal("different_person")]),
+        incidentMatch: t.Union([t.Literal("same_incident"), t.Literal("different_incident")]),
+        notes: t.Optional(t.String()),
       }),
     }
   )
@@ -1177,7 +1747,7 @@ export const app = new Elysia({ prefix: "/api" })
           ) || null;
       }
       if (field === "locationZone") {
-        const coords = getZoneCoords(trimmedValue, target.entryNo);
+        const coords = getZoneCoords(trimmedValue, target.entryNo ?? target.id);
         newLat = target.withinJurisdiction ? coords.lat : null;
         newLng = target.withinJurisdiction ? coords.lng : null;
         patch.lat = newLat;
@@ -1217,7 +1787,7 @@ export const app = new Elysia({ prefix: "/api" })
         actorId: profile.userId,
         role: profile.role,
         action: "CORRECTION",
-        entityId: target.entryNo,
+        entityId: target.entryNo ?? target.id,
         details: `Corrected ${label}. Previous value kept in history. Reason: ${trimmedReason}`,
       });
 
@@ -1277,7 +1847,7 @@ export const app = new Elysia({ prefix: "/api" })
         actorId: profile.userId,
         role: profile.role,
         action: "ADMIN_VOID",
-        entityId: target.entryNo,
+        entityId: target.entryNo ?? target.id,
         details: `Admin voided entry with reason: ${body.reason.trim()}`,
       });
 

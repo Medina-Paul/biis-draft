@@ -4,23 +4,24 @@ import type { CaseStatus, UserRole } from "./types";
  * Single source of truth for role-based access enforced on both server (Elysia) and client UI.
  */
 export type Capability =
-  | "overview" // access to Overview dashboard (Captain only)
+  | "overview" // access to Overview dashboard (Captain and Desk Officer)
   | "overview_full" // names, repeat-respondent watchlist and recent records on the dashboard
   | "encode" // encode blotter + OCR assist
   | "verify" // confirm OCR-extracted records
   | "lock" // finalize and lock an original narrative
   | "registry" // blotter records + record detail
   | "reveal" // reveal masked sensitive fields (audit-logged)
-  | "supplementary_info" // append follow-up / supplementary info to existing record without new entry #
+  | "supplementary_info" // append supplementary info to existing Pending record without new entry #
   | "update_status" // update case status / referral
   | "heatmap" // de-identified hotspot map
   | "export" // masked CSV export (audit-logged)
-  | "correct" // correct a locked entry with a written reason
-  | "void" // approve record voiding
+  | "request_correction" // submit a correction or voiding request for Captain review
+  | "correct" // approve and apply a correction request (Captain only)
+  | "void" // approve record voiding (Captain only)
   | "admin"; // admin, activity log, settings
 
 const PERMISSIONS: Record<Capability, UserRole[]> = {
-  overview: ["captain"],
+  overview: ["captain", "desk_officer"],
   overview_full: ["captain"],
   encode: ["desk_officer", "captain"],
   verify: ["desk_officer", "captain"],
@@ -31,6 +32,7 @@ const PERMISSIONS: Record<Capability, UserRole[]> = {
   update_status: ["desk_officer", "lupon", "captain"],
   heatmap: ["desk_officer", "bantay_bayan", "captain"],
   export: ["captain"],
+  request_correction: ["desk_officer", "captain"],
   correct: ["captain"],
   void: ["captain"],
   admin: ["captain"],
@@ -42,7 +44,7 @@ export function can(role: UserRole, capability: Capability): boolean {
 
 /** Default landing route after sign-in for each role. */
 export function defaultHomeRoute(role: UserRole): string {
-  if (role === "captain") return "/";
+  if (role === "captain" || role === "desk_officer") return "/";
   if (role === "bantay_bayan") return "/heatmap";
   return "/blotter";
 }

@@ -148,8 +148,8 @@ function LoginForm() {
             Barangay Incident Intelligence System (BIIS)
           </h2>
           <p className="text-sm text-white/80 leading-relaxed">
-            Authorized access only for Barangay Malamig Desk Officers, Lupon Secretary,
-            Bantay Bayan Chief, and the Punong Barangay. All logins, record views,
+            Authorized access only for Barangay Malamig Desk Officers, Lupon,
+            Bantay Bayan (Barangay Tanod), and the Punong Barangay. All logins, record views,
             sensitive-field reveals, and exports are logged under RA 10173 (Data Privacy Act).
           </p>
         </div>
