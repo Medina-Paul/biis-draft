@@ -61,7 +61,8 @@ function FieldError({ show, message }: { show: boolean; message?: string }) {
 
 export default function EncodeBlotterPage() {
   const router = useRouter();
-  const { entries, settings, addEntry, recordMatchVerification, nextEntryNumber } = useBiis();
+  const { currentUser, entries, settings, addEntry, recordMatchVerification, nextEntryNumber } =
+    useBiis();
 
   // Philippine date and time (Asia/Manila), never UTC or the device's own time zone.
   // Recomputed on every render so it stays correct across midnight.
@@ -1576,10 +1577,12 @@ export default function EncodeBlotterPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="swiss-label block">Triage & Status</span>
-                  <div className="mt-1 flex items-center gap-1.5">
-                    <TrackBadge track={triageTrack} />
-                    <StatusBadge status={derivedStatus} />
+                  <span className="swiss-label block">Assisted By & Status</span>
+                  <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                    <span className="font-bold text-brand-navy">
+                      {currentUser?.fullName ?? "Authorized Staff"}
+                    </span>
+                    <StatusBadge status="Draft" />
                   </div>
                 </div>
                 <div>

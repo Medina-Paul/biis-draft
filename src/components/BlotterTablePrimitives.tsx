@@ -173,12 +173,79 @@ export function getTrackMeta(track: TriageTrack | string): TrackSublabelMeta {
 }
 
 /**
- * Returns the referral/handling sublabel for a row.
+ * Finds the staff member's full name (Captain, Desk Officer, or Lupon) who
+ * resolved or handled the closing status of a case.
+ */
+export function getResolvedByName(entry: BlotterEntry): string | null {
+  if (entry.status !== "Resolved" && entry.status !== "Withdrawn") return null;
+
+  const history = entry.statusHistory ?? [];
+  for (let i = history.length - 1; i >= 0; i--) {
+    const h = history[i];
+    if (
+      h.kind === "status" &&
+      ["Resolved", "Withdrawn", "Settled", "Closed", "CFA Issued"].includes(h.to) &&
+      h.actor &&
+      h.actor !== "System Migration"
+    ) {
+      return h.actor;
+    }
+  }
+
+  for (let i = entry.updates.length - 1; i >= 0; i--) {
+    const u = entry.updates[i];
+    if (u.author && u.author !== "System Migration") {
+      return u.author;
+    }
+  }
+
+  return entry.verifiedBy || entry.encodedBy || null;
+}
+
+/**
+ * Returns the handler/resolver/referral sublabel for a row:
+ * - Resolved / Withdrawn -> "By <Staff Full Name>"
+ * - Referred -> "To <Referral Office>"
+ * - Pending / Draft -> "By <Encoded By Staff Full Name>"
  */
 export function getNonRedundantTrackMeta(
   entry: BlotterEntry,
   _primaryLabel: string
 ): TrackSublabelMeta | null {
+  if (entry.status === "Resolved" || entry.status === "Withdrawn") {
+    const resolver = getResolvedByName(entry);
+    if (resolver) {
+      return {
+        label: `By ${resolver}`,
+        textClass: "text-brand-muted",
+        dotClass: entry.status === "Resolved" ? "bg-emerald-500/80" : "bg-slate-400",
+        description:
+          entry.status === "Resolved"
+            ? `Case resolved with assistance from ${resolver}.`
+            : `Case marked withdrawn by ${resolver}.`,
+      };
+    }
+  }
+
+  if (entry.status === "Referred") {
+    const target = entry.referredTo?.trim() || entry.triageTrack;
+    if (!target) return null;
+    const base = getTrackMeta(target);
+    return {
+      ...base,
+      label: `To ${base.label}`,
+    };
+  }
+
+  if (entry.encodedBy) {
+    return {
+      label: `By ${entry.encodedBy}`,
+      textClass: "text-brand-muted",
+      dotClass: "bg-brand-navy/55",
+      description: `Encoded / assisted by ${entry.encodedBy}.`,
+    };
+  }
+
   const target = entry.referredTo?.trim() || entry.triageTrack;
   if (!target) return null;
   return getTrackMeta(target);

@@ -26,6 +26,7 @@ import {
   BlotterStatusPill,
   formatReadableDate,
   formatReadableTime,
+  getResolvedByName,
 } from "@/components/BlotterTablePrimitives";
 import { STREET_OUTSIDE } from "@/lib/address";
 import { CORRECTABLE_FIELDS, type CorrectableField } from "@/lib/corrections";
@@ -1212,16 +1213,39 @@ export default function BlotterDetailPage() {
                   </span>
                 )}
 
-                <span
-                  title={
-                    (entry.referredTo || entry.triageTrack) === "Lupon"
-                      ? "Referred to Lupon Tagapamayapa (barangay mediation committee)"
-                      : `Referred to: ${entry.referredTo || entry.triageTrack}`
-                  }
-                  className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
-                >
-                  Referred to: {entry.referredTo || entry.triageTrack}
-                </span>
+                {entry.status === "Resolved" ? (
+                  <span
+                    title={`Case resolved by ${getResolvedByName(entry) ?? entry.encodedBy}`}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-[11px] font-semibold leading-tight"
+                  >
+                    Resolved by: {getResolvedByName(entry) ?? entry.encodedBy}
+                  </span>
+                ) : entry.status === "Withdrawn" ? (
+                  <span
+                    title={`Marked withdrawn by ${getResolvedByName(entry) ?? entry.encodedBy}`}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
+                  >
+                    Handled by: {getResolvedByName(entry) ?? entry.encodedBy}
+                  </span>
+                ) : entry.status === "Referred" ? (
+                  <span
+                    title={
+                      (entry.referredTo || entry.triageTrack) === "Lupon"
+                        ? "Referred to Lupon Tagapamayapa (barangay mediation committee)"
+                        : `Referred to: ${entry.referredTo || entry.triageTrack}`
+                    }
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
+                  >
+                    Referred to: {entry.referredTo || entry.triageTrack}
+                  </span>
+                ) : (
+                  <span
+                    title={`Assisted / encoded by ${entry.encodedBy}`}
+                    className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
+                  >
+                    Assisted by: {entry.encodedBy}
+                  </span>
+                )}
 
                 {entry.addressNeedsReview && canVerify && (
                   <span className="inline-flex items-center gap-1.5">
