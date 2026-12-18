@@ -1050,7 +1050,7 @@ export default function AdminAuditPage() {
               Deactivate {confirmDeactivate.fullName}?
             </h3>
             <p className="text-xs text-brand-muted leading-relaxed">
-              They will be signed out and blocked from accessing BIIS. Past records and activity
+              They will be signed out and blocked from accessing the Barangay Blotter Management System. Past records and activity
               logs are kept.
             </p>
             <div className="flex items-center justify-end gap-2">

@@ -25,7 +25,7 @@ export const metadata: Metadata = {
     apple: "/brand/seal.png",
   },
   description:
-    "Private administrative dashboard for Barangay Malamig, City of Mandaluyong — Barangay Incident Intelligence System.",
+    "Private administrative dashboard for Barangay Malamig, City of Mandaluyong — Barangay Blotter Management System.",
 };
 
 export default function RootLayout({

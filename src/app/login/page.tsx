@@ -73,7 +73,7 @@ function LoginForm() {
         await authClient.signOut();
         setError(
           meData.error ||
-            "Your account is not authorized for BIIS access. Contact the Barangay Captain."
+            "Your account is not authorized for Barangay Blotter Management System access. Contact the Barangay Captain."
         );
         setSubmitting(false);
         return;
@@ -145,7 +145,7 @@ function LoginForm() {
             Internal Administrative Portal
           </span>
           <h2 className="font-display text-2xl lg:text-3xl font-bold leading-tight">
-            Barangay Incident Intelligence System (BIIS)
+            Barangay Blotter Management System
           </h2>
           <p className="text-sm text-white/80 leading-relaxed">
             Authorized access only for Barangay Malamig Desk Officers, Lupon,
@@ -169,7 +169,9 @@ function LoginForm() {
               {forgotMode ? "Account Recovery" : "Role-Based Staff Authentication"}
             </span>
             <h2 className="font-display text-2xl font-bold text-brand-navy">
-              {forgotMode ? "Reset BIIS Password" : "Sign in to BIIS"}
+              {forgotMode
+                ? "Reset Password"
+                : "Sign in to Barangay Blotter Management System"}
             </h2>
             <p className="text-xs text-brand-muted leading-relaxed">
               {forgotMode

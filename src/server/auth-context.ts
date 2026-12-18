@@ -46,7 +46,7 @@ export async function resolveAuthContext(): Promise<AuthResolution> {
       ok: false,
       status: 403,
       code: "NO_PROFILE",
-      message: "Your account is not provisioned in Barangay Malamig BIIS. Contact the Barangay Captain.",
+      message: "Your account is not provisioned in the Barangay Blotter Management System. Contact the Barangay Captain.",
     };
   }
 
@@ -55,7 +55,7 @@ export async function resolveAuthContext(): Promise<AuthResolution> {
       ok: false,
       status: 403,
       code: "INACTIVE",
-      message: "Your BIIS staff account has been deactivated. Contact the Barangay Captain.",
+      message: "Your Barangay Blotter Management System staff account has been deactivated. Contact the Barangay Captain.",
     };
   }
 

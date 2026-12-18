@@ -435,8 +435,8 @@ export const app = new Elysia({ prefix: "/api" })
     }
 
     const filename = query.month
-      ? `BIIS-Malamig-Summary-${query.month}.csv`
-      : "BIIS-Malamig-Filtered-Registry.csv";
+      ? `BBMS-Malamig-Summary-${query.month}.csv`
+      : "BBMS-Malamig-Filtered-Registry.csv";
 
     await writeAuditLog({
       actor: profile.fullName,
@@ -492,7 +492,7 @@ export const app = new Elysia({ prefix: "/api" })
       details: `Exported full Neon Postgres backup snapshot (${entries.length} blotters, ${staffRows.length} staff, ${auditRows.length} audit logs).`,
     });
 
-    const filename = `BIIS-Malamig-Snapshot-${exportedAt.slice(0, 10)}.json`;
+    const filename = `BBMS-Malamig-Snapshot-${exportedAt.slice(0, 10)}.json`;
     const payload = JSON.stringify(
       {
         exportedAt,

@@ -58,7 +58,9 @@ function ResetPasswordForm() {
         <div className="flex items-center gap-3 pb-4 border-b border-brand-rule">
           <Image src="/brand/seal.png" width={40} height={40} alt="Barangay Malamig seal" />
           <div>
-            <span className="swiss-label text-brand-royal">BIIS Account Recovery</span>
+            <span className="swiss-label text-brand-royal">
+              Barangay Blotter Management System Account Recovery
+            </span>
             <h1 className="font-display text-lg font-bold text-brand-navy">Set New Password</h1>
           </div>
         </div>

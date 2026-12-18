@@ -47,7 +47,7 @@ function getPageTitle(pathname: string) {
   if (pathname === "/blotter") return "Blotter Records";
   if (pathname === "/heatmap") return "Hotspot Map";
   if (pathname === "/admin") return "Administration";
-  return "BIIS";
+  return "Barangay Blotter Management System";
 }
 
 export function AppShell({ children }: { children: React.ReactNode }) {

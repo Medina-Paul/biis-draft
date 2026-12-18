@@ -10,8 +10,8 @@ export interface LocationZoneInfo {
 export const BARANGAY_INFO = {
   name: "Barangay Malamig",
   city: "City of Mandaluyong",
-  systemShort: "BIIS",
-  systemFull: "Barangay Incident Intelligence System",
+  systemShort: "BBMS",
+  systemFull: "Barangay Blotter Management System",
   address: "555 Cresta Circle, Makiling Street, Barangay Malamig, City of Mandaluyong",
   phones: ["8477-7955", "8533-1319"],
   pnpHotline: "8532-2145",
