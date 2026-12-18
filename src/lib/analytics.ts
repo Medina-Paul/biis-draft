@@ -1,4 +1,4 @@
-import type { AddressParts, BlotterEntry, ThresholdRule } from "./types";
+import { isInactiveCaseStatus, type AddressParts, type BlotterEntry, type ThresholdRule } from "./types";
 import { COMPLAINT_CATEGORIES, MALAMIG_ZONES } from "./malamig-zones";
 
 /** Descriptive counts of recorded incidents only. */
@@ -86,7 +86,7 @@ function recordProblems(e: BlotterEntry): string[] {
 
 /** Share of verified records with a missing or inconsistent category or location. */
 export function assessDataQuality(entries: BlotterEntry[]): DataQualityResult {
-  const considered = entries.filter((e) => e.status !== "Voided");
+  const considered = entries.filter((e) => !isInactiveCaseStatus(e.status));
   const issues: QualityIssue[] = [];
   for (const entry of considered) {
     const problems = recordProblems(entry);
@@ -120,7 +120,7 @@ export function computeThresholdFlags(
 
   const perZone = new Map<string, number>();
   for (const e of entries) {
-    if (e.status === "Voided" || !e.withinJurisdiction) continue;
+    if (isInactiveCaseStatus(e.status) || !e.withinJurisdiction) continue;
     if (e.incidentDate < from || e.incidentDate > to) continue;
     perZone.set(e.locationZone, (perZone.get(e.locationZone) ?? 0) + 1);
   }

@@ -109,7 +109,7 @@ export function computeRepeatRespondents(entries: BlotterEntry[]): RepeatRespond
       nameSimilarity(entry.respondentName, cluster.canonicalName) >= 0.55
     );
 
-    const isPending = ["Active", "Under Mediation", "CFA Issued"].includes(entry.status);
+    const isPending = ["Pending", "Referred"].includes(entry.status);
 
     if (existing) {
       existing.entries.push(entry);

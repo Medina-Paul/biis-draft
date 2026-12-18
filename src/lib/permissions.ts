@@ -47,32 +47,37 @@ export function defaultHomeRoute(role: UserRole): string {
   return "/blotter";
 }
 
-/** Case statuses a Lupon Secretary may see and set. */
-export const LUPON_CASE_STATUSES: CaseStatus[] = [
-  "Under Mediation",
-  "Settled",
-  "CFA Issued",
-];
+/** Case statuses a Lupon Secretary may set on a Lupon-referred case. */
+export const LUPON_CASE_STATUSES: CaseStatus[] = ["Resolved", "Withdrawn"];
 
-/** Whether a role may open a case that currently has the given status. */
-export function canViewCase(role: UserRole, status: CaseStatus): boolean {
+/** Whether a case's referral target is the Lupon Tagapamayapa. */
+export function isLuponReferral(
+  referredTo?: string | null,
+  triageTrack?: string | null
+): boolean {
+  const target = (referredTo ?? "").trim().toLowerCase();
+  if (target) return target === "lupon" || target.includes("lupon");
+  return (triageTrack ?? "").trim().toLowerCase() === "lupon";
+}
+
+/** Whether a role may open a case with the given status and referral target. */
+export function canViewCase(
+  role: UserRole,
+  status: CaseStatus,
+  referredTo?: string | null,
+  triageTrack?: string | null
+): boolean {
   if (!can(role, "registry")) return false;
-  if (role === "lupon") return LUPON_CASE_STATUSES.includes(status);
+  if (role === "lupon") {
+    return status === "Referred" && isLuponReferral(referredTo, triageTrack);
+  }
   return true;
 }
 
 /** Status values a role may choose when updating a case. */
 export function allowedStatusChanges(role: UserRole): CaseStatus[] {
   if (role === "captain" || role === "desk_officer") {
-    return [
-      "Active",
-      "Under Mediation",
-      "Settled",
-      "CFA Issued",
-      "Endorsed to PNP",
-      "Referred External",
-      "Closed",
-    ];
+    return ["Draft", "Pending", "Referred", "Resolved", "Withdrawn", "Discarded"];
   }
   if (role === "lupon") return LUPON_CASE_STATUSES;
   return [];

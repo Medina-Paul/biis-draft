@@ -145,7 +145,8 @@ export default function BlotterDetailPage() {
   // Sensitive fields stay masked until revealed for this record (logged to audit trail).
   const [revealedFor, setRevealedFor] = useState<string | null>(null);
   const [verifyChecked, setVerifyChecked] = useState(false);
-  const [referralTarget, setReferralTarget] = useState<string>(ADJACENT_BARANGAYS[0]);
+  const [referralTarget, setReferralTarget] = useState<string>("Lupon");
+  const [cfaIssuedRemark, setCfaIssuedRemark] = useState(false);
   const [corrField, setCorrField] = useState<CorrectableField>("natureOfComplaint");
   const [corrValue, setCorrValue] = useState("");
   const [corrReason, setCorrReason] = useState("");
@@ -203,7 +204,13 @@ export default function BlotterDetailPage() {
   useAuditOnPrint(
     entry ? entry.entryNo : params.id,
     entry ? `Printed official Barangay Malamig blotter extract (${entry.logbookRef}).` : "",
-    Boolean(entry) && canViewCase(activeRole, entry?.status ?? "Active")
+    Boolean(entry) &&
+      canViewCase(
+        activeRole,
+        entry?.status ?? "Pending",
+        entry?.referredTo,
+        entry?.triageTrack
+      )
   );
 
   const relatedMatches = useMemo(() => {
@@ -212,7 +219,10 @@ export default function BlotterDetailPage() {
       entry.respondentName,
       entries.filter(
         (e) =>
-          e.id !== entry.id && e.status !== "Voided" && canViewCase(activeRole, e.status)
+          e.id !== entry.id &&
+          e.status !== "Voided" &&
+          e.status !== "Discarded" &&
+          canViewCase(activeRole, e.status, e.referredTo, e.triageTrack)
       ),
       0.45
     );
@@ -291,7 +301,7 @@ export default function BlotterDetailPage() {
     return items.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   }, [entry]);
 
-  if (entry && !canViewCase(activeRole, entry.status)) {
+  if (entry && !canViewCase(activeRole, entry.status, entry.referredTo, entry.triageTrack)) {
     return (
       <AccessRestricted
         attempted={`record ${entry.entryNo}`}
@@ -334,9 +344,13 @@ export default function BlotterDetailPage() {
       ? updateType
       : updateTypeOptions[0] ?? "status_change";
 
-  const triggerLuponAction = (presetStatus: CaseStatus | "") => {
+  const triggerLuponAction = (presetStatus: CaseStatus | "", markCfa = false) => {
     setUpdateType("lupon_hearing");
     setNewStatus(presetStatus);
+    setCfaIssuedRemark(markCfa);
+    if (markCfa && !notes.toLowerCase().includes("cfa issued")) {
+      setNotes((prev) => (prev.trim() ? `CFA issued — ${prev}` : "CFA issued — "));
+    }
     setActiveTab("addendum");
     window.setTimeout(() => {
       updateNotesRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -410,20 +424,23 @@ export default function BlotterDetailPage() {
     e.preventDefault();
     if (!notes.trim()) return;
     const chosenStatus = newStatus ? (newStatus as CaseStatus) : undefined;
-    const referredTo =
-      chosenStatus === "Referred External"
-        ? referralTarget
-        : chosenStatus === "Endorsed to PNP"
-        ? "PNP Mandaluyong Station"
-        : undefined;
+    const referredTo = chosenStatus === "Referred" ? referralTarget : undefined;
+    const trimmedNotes = notes.trim();
+    const finalNotes =
+      chosenStatus === "Resolved" &&
+      cfaIssuedRemark &&
+      !trimmedNotes.toLowerCase().includes("cfa issued")
+        ? `CFA issued — ${trimmedNotes}`
+        : trimmedNotes;
     addCaseUpdate(entry.id, {
       updateType: effectiveUpdateType,
-      notes,
+      notes: finalNotes,
       newStatus: chosenStatus,
       referredTo,
     });
     setNotes("");
     setNewStatus("");
+    setCfaIssuedRemark(false);
     setActiveTab("timeline");
   };
 
@@ -612,7 +629,7 @@ export default function BlotterDetailPage() {
           </select>
         </div>
 
-        {newStatus === "Referred External" && (
+        {newStatus === "Referred" && (
           <div>
             <label htmlFor="referral-target" className={`${FIELD_LABEL_CLASS} mb-1.5`}>
               Referred to
@@ -623,6 +640,8 @@ export default function BlotterDetailPage() {
               onChange={(e) => setReferralTarget(e.target.value)}
               className="w-full h-9 px-2.5 rounded-md bg-white border border-brand-rule text-xs font-medium text-brand-navy focus:outline-none focus:border-brand-royal"
             >
+              <option value="Lupon">Lupon</option>
+              <option value="Police">Police (PNP Mandaluyong)</option>
               {ADJACENT_BARANGAYS.map((b) => (
                 <option key={b} value={b}>
                   {b}
@@ -630,6 +649,18 @@ export default function BlotterDetailPage() {
               ))}
             </select>
           </div>
+        )}
+
+        {newStatus === "Resolved" && (
+          <label className="flex items-center gap-2 text-xs text-brand-navy font-medium cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={cfaIssuedRemark}
+              onChange={(e) => setCfaIssuedRemark(e.target.checked)}
+              className="rounded border-brand-rule"
+            />
+            <span>Mark remark as &ldquo;CFA issued&rdquo; (Certificate to File Action)</span>
+          </label>
         )}
 
         <div>
@@ -1039,13 +1070,13 @@ export default function BlotterDetailPage() {
 
                 <span
                   title={
-                    entry.triageTrack === "Lupon"
-                      ? "Handled by Lupon Tagapamayapa (barangay mediation committee)"
-                      : `Handled by: ${entry.triageTrack}`
+                    (entry.referredTo || entry.triageTrack) === "Lupon"
+                      ? "Referred to Lupon Tagapamayapa (barangay mediation committee)"
+                      : `Referred to: ${entry.referredTo || entry.triageTrack}`
                   }
                   className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
                 >
-                  Handled by: {entry.triageTrack}
+                  Referred to: {entry.referredTo || entry.triageTrack}
                 </span>
 
                 {entry.addressNeedsReview && canVerify && (
@@ -1162,24 +1193,27 @@ export default function BlotterDetailPage() {
                 >
                   Log Mediation Hearing
                 </button>
-                {entry.status !== "Settled" && (
-                  <button
-                    type="button"
-                    onClick={() => triggerLuponAction("Settled")}
-                    className="h-8 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Mark Settled
-                  </button>
-                )}
-                {entry.status !== "CFA Issued" && (
-                  <button
-                    type="button"
-                    onClick={() => triggerLuponAction("CFA Issued")}
-                    className="h-8 px-3 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
-                  >
-                    Issue CFA
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => triggerLuponAction("Resolved")}
+                  className="h-8 px-3 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Mark Resolved
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerLuponAction("Resolved", true)}
+                  className="h-8 px-3 rounded-md bg-white hover:bg-rose-50 border border-rose-300 text-rose-700 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Resolved (CFA Issued)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => triggerLuponAction("Withdrawn")}
+                  className="h-8 px-3 rounded-md bg-white hover:bg-slate-50 border border-slate-300 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Mark Withdrawn
+                </button>
               </div>
             </section>
           )}
@@ -1596,7 +1630,9 @@ export default function BlotterDetailPage() {
                 </div>
               </div>
             </div>
-            {entry.triageTrack === "PNP Endorsement" && (
+            {(entry.triageTrack === "Police" ||
+              entry.triageTrack === "PNP Endorsement" ||
+              entry.referredTo === "Police") && (
               <p className="mt-6 text-[11px] tabular-nums">
                 PNP Endorsement Reference · PNP Mandaluyong Hotline: {BARANGAY_INFO.pnpHotline}
               </p>

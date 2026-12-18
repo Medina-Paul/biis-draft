@@ -37,7 +37,12 @@ import {
   COMPLAINT_CATEGORIES,
   MALAMIG_ZONES,
 } from "@/lib/malamig-zones";
-import type { CaseStatus, TriageTrack, VerificationStatus } from "@/lib/types";
+import {
+  isInactiveCaseStatus,
+  type CaseStatus,
+  type TriageTrack,
+  type VerificationStatus,
+} from "@/lib/types";
 
 // Fields filled by the simulated extraction (each gets a gold left border until verified).
 const OCR_FIELD_COUNT = 20;
@@ -137,21 +142,21 @@ export default function EncodeBlotterPage() {
     if (isUnidentified) return [];
     return findPotentialMatches(
       respondentName,
-      entries.filter((e) => e.status !== "Voided"),
+      entries.filter((e) => !isInactiveCaseStatus(e.status)),
       0.38
     );
   }, [respondentName, isUnidentified, entries]);
 
   const pendingMatchesCount = potentialMatches.filter((m) =>
-    ["Active", "Under Mediation", "CFA Issued"].includes(m.entry.status)
+    ["Pending", "Referred"].includes(m.entry.status)
   ).length;
 
   // Same-incident detection against open/pending records (prevents duplicate blotters)
   const sameIncidentMatches = useMemo(() => {
     const openEntries = entries.filter(
       (e) =>
-        e.status !== "Voided" &&
-        (["Active", "Under Mediation"].includes(e.status) ||
+        !isInactiveCaseStatus(e.status) &&
+        (["Pending", "Referred"].includes(e.status) ||
           e.verificationStatus === "Pending Verification")
     );
     const results: Array<{ entry: (typeof openEntries)[number]; reasons: string[] }> = [];
@@ -192,8 +197,8 @@ export default function EncodeBlotterPage() {
       setRespondentAddr(emptyAddress());
       setRespondentContact("");
       setRespondentIsResident(false);
-      setTriageTrack("PNP Endorsement");
-      setReferredTo("PNP Mandaluyong Station");
+      setTriageTrack("Police");
+      setReferredTo("Police");
     } else {
       setRespondentName("");
       setRespondentIsResident(true);
@@ -430,11 +435,16 @@ export default function EncodeBlotterPage() {
     errors.statementOfComplaint = "Statement of complaint is required.";
 
   const derivedStatus: CaseStatus =
-    triageTrack === "PNP Endorsement"
-      ? "Endorsed to PNP"
-      : triageTrack === "External Referral"
-      ? "Referred External"
-      : "Active";
+    triageTrack === "Police" || triageTrack === "PNP Endorsement" || triageTrack === "External Referral"
+      ? "Referred"
+      : "Pending";
+
+  const derivedReferredTo: string | undefined =
+    triageTrack === "External Referral"
+      ? referredTo
+      : triageTrack === "Police" || triageTrack === "PNP Endorsement"
+      ? "Police"
+      : triageTrack;
 
   const handleOpenReview = (e: React.FormEvent) => {
     e.preventDefault();
@@ -502,12 +512,7 @@ export default function EncodeBlotterPage() {
       withinJurisdiction,
       triageTrack,
       status: derivedStatus,
-      referredTo:
-        triageTrack === "External Referral"
-          ? referredTo
-          : triageTrack === "PNP Endorsement"
-          ? "PNP Mandaluyong Station"
-          : undefined,
+      referredTo: derivedReferredTo,
       sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
       scanImageDataUrl: scanObjectKey ? undefined : (scanPreviewUrl || undefined),
       scanObjectKey,
@@ -1173,7 +1178,7 @@ export default function EncodeBlotterPage() {
 
                   <div className="sm:col-span-6">
                     <label className="block text-xs font-bold text-brand-navy mb-1.5">
-                      Handled By
+                      Referred To / Handled By
                     </label>
                     <select
                       disabled={!withinJurisdiction}
@@ -1184,7 +1189,7 @@ export default function EncodeBlotterPage() {
                     >
                       <option value="Lupon">Lupon (Katarungang Pambarangay)</option>
                       <option value="Bantay Bayan">Bantay Bayan (Immediate / Minor)</option>
-                      <option value="PNP Endorsement">PNP Endorsement (Severe / Unknown)</option>
+                      <option value="Police">Police / PNP (Severe / Unknown)</option>
                       <option value="External Referral">External Referral (Non-Resident)</option>
                     </select>
                   </div>

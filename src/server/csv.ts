@@ -30,7 +30,7 @@ export function buildMaskedBlotterCsv(entries: BlotterEntry[]): string {
     "Nature_of_Complaint",
     "Statement_of_Complaint",
     "Within_Jurisdiction",
-    "Triage_Track",
+    "Referred_To",
     "Status",
   ];
 
@@ -55,7 +55,7 @@ export function buildMaskedBlotterCsv(entries: BlotterEntry[]): string {
       e.natureOfComplaint,
       e.statementOfComplaint,
       e.withinJurisdiction ? "TRUE" : "FALSE",
-      e.triageTrack,
+      e.referredTo || e.triageTrack,
       e.status,
     ]
       .map(escapeCsvCell)

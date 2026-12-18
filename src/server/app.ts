@@ -19,18 +19,20 @@ import { COMPLAINT_CATEGORIES, getZoneCoords, MALAMIG_ZONES } from "@/lib/malami
 import { addressesNeedReview } from "@/lib/address";
 import { validateBlotterDates } from "@/lib/blotter-dates";
 import { CORRECTABLE_FIELDS, type CorrectableField } from "@/lib/corrections";
-import type {
-  AddressParts,
-  AuditLogEntry,
-  BlotterEntry,
-  CaseStatus,
-  CaseUpdate,
-  ReadinessChecklist,
-  StatusHistoryItem,
-  SystemSettings,
-  TriageTrack,
-  UserRole,
-  VerificationStatus,
+import {
+  isInactiveCaseStatus,
+  normalizeLegacyCaseStatus,
+  type AddressParts,
+  type AuditLogEntry,
+  type BlotterEntry,
+  type CaseStatus,
+  type CaseUpdate,
+  type ReadinessChecklist,
+  type StatusHistoryItem,
+  type SystemSettings,
+  type TriageTrack,
+  type UserRole,
+  type VerificationStatus,
 } from "@/lib/types";
 
 const DEFAULT_SETTINGS: SystemSettings = {
@@ -178,7 +180,9 @@ export const app = new Elysia({ prefix: "/api" })
     ]);
 
     const repeatRespondentCount = computeRepeatRespondents(
-      rawEntries.filter((e) => e.verificationStatus === "Verified" && e.status !== "Voided")
+      rawEntries.filter(
+        (e) => e.verificationStatus === "Verified" && !isInactiveCaseStatus(e.status)
+      )
     ).length;
 
     const entries =
@@ -221,7 +225,15 @@ export const app = new Elysia({ prefix: "/api" })
       entries = entries.filter((e) => e.status === query.status);
     }
     if (query.track && query.track !== "ALL") {
-      entries = entries.filter((e) => e.triageTrack === query.track);
+      const targetTrack = query.track.toLowerCase();
+      entries = entries.filter((e) => {
+        const ref = (e.referredTo ?? "").toLowerCase();
+        const trk = (e.triageTrack ?? "").toLowerCase();
+        if (targetTrack === "police" || targetTrack === "pnp endorsement") {
+          return ref === "police" || ref.includes("pnp") || trk === "police" || trk === "pnp endorsement";
+        }
+        return ref === targetTrack || trk === targetTrack;
+      });
     }
     if (query.zone && query.zone !== "ALL") {
       entries = entries.filter((e) => e.locationZone === query.zone);
@@ -357,7 +369,15 @@ export const app = new Elysia({ prefix: "/api" })
       entries = entries.filter((e) => e.status === query.status);
     }
     if (query.track && query.track !== "ALL") {
-      entries = entries.filter((e) => e.triageTrack === query.track);
+      const targetTrack = query.track.toLowerCase();
+      entries = entries.filter((e) => {
+        const ref = (e.referredTo ?? "").toLowerCase();
+        const trk = (e.triageTrack ?? "").toLowerCase();
+        if (targetTrack === "police" || targetTrack === "pnp endorsement") {
+          return ref === "police" || ref.includes("pnp") || trk === "police" || trk === "pnp endorsement";
+        }
+        return ref === targetTrack || trk === targetTrack;
+      });
     }
     if (query.zone && query.zone !== "ALL") {
       entries = entries.filter((e) => e.locationZone === query.zone);
@@ -545,7 +565,7 @@ export const app = new Elysia({ prefix: "/api" })
           .select({ entryNo: schema.blotterEntries.entryNo })
           .from(schema.blotterEntries)
           .where(
-            drizzleSql`lower(trim(${schema.blotterEntries.logbookRef})) = lower(${normalizedLogbookRef}) AND ${schema.blotterEntries.status} <> 'Voided'`
+            drizzleSql`lower(trim(${schema.blotterEntries.logbookRef})) = lower(${normalizedLogbookRef}) AND ${schema.blotterEntries.status} NOT IN ('Voided', 'Discarded')`
           )
           .limit(1);
         if (dupRows[0]) {
@@ -907,7 +927,19 @@ export const app = new Elysia({ prefix: "/api" })
         return { ok: false, error: "Blotter entry not found." };
       }
 
-      if (!canViewCase(profile.role, target.status)) {
+      const normalizedTarget = normalizeLegacyCaseStatus(
+        target.status,
+        target.triageTrack,
+        target.referredTo
+      );
+      if (
+        !canViewCase(
+          profile.role,
+          normalizedTarget.status,
+          normalizedTarget.referredTo,
+          target.triageTrack
+        )
+      ) {
         set.status = 403;
         return { ok: false, error: "Your role cannot modify cases with this status." };
       }
@@ -1043,9 +1075,9 @@ export const app = new Elysia({ prefix: "/api" })
         set.status = 404;
         return { ok: false, error: "Blotter record not found." };
       }
-      if (target.status === "Voided") {
+      if (target.status === "Voided" || target.status === "Discarded") {
         set.status = 400;
-        return { ok: false, error: "Cannot add supplementary info to a voided record." };
+        return { ok: false, error: "Cannot add supplementary info to a voided or discarded record." };
       }
 
       const nowIso = new Date().toISOString();

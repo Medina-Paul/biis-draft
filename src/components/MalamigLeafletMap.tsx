@@ -157,7 +157,8 @@ export default function MalamigLeafletMap({
     const heatPoints: [number, number, number][] = [];
     for (const e of entries) {
       if (e.lat !== null && e.lng !== null && e.withinJurisdiction) {
-        const weight = e.triageTrack === "PNP Endorsement" ? 1.0 : 0.72;
+        const weight =
+          e.triageTrack === "Police" || e.triageTrack === "PNP Endorsement" ? 1.0 : 0.72;
         heatPoints.push([e.lat, e.lng, weight]);
       }
     }

@@ -60,55 +60,42 @@ export function getPrimaryStatusMeta(entry: BlotterEntry): PrimaryStatusMeta {
   }
 
   switch (entry.status) {
-    case "Active":
+    case "Draft":
       return {
-        label: "Active",
+        label: "Draft",
+        pillClass: "bg-slate-100 text-slate-600",
+        dotClass: "bg-slate-400",
+        description: "Incomplete blotter draft not yet finalized.",
+      };
+    case "Pending":
+      return {
+        label: "Pending",
         pillClass: "bg-blue-50 text-blue-700",
         dotClass: "bg-blue-500",
-        description: "Verified record currently open and active.",
+        description: "Verified record currently open and pending action.",
       };
-    case "Settled":
+    case "Referred":
       return {
-        label: "Settled",
-        pillClass: "bg-emerald-50 text-emerald-700",
-        dotClass: "bg-emerald-500",
-        description: "Verified record resolved and settled at the barangay.",
-      };
-    case "Under Mediation":
-      return {
-        label: "Under Mediation",
+        label: "Referred",
         pillClass: "bg-indigo-50 text-indigo-700",
         dotClass: "bg-indigo-500",
-        description: "Verified record undergoing Lupon mediation proceedings.",
+        description: entry.referredTo
+          ? `Referred to ${entry.referredTo}.`
+          : "Referred to Lupon, Police, or an external office.",
       };
-    case "Endorsed to PNP":
+    case "Resolved":
       return {
-        label: "Endorsed to PNP",
-        pillClass: "bg-rose-50 text-rose-700",
-        dotClass: "bg-rose-500",
-        description: "Verified record escalated to PNP Mandaluyong.",
+        label: "Resolved",
+        pillClass: "bg-emerald-50 text-emerald-700",
+        dotClass: "bg-emerald-500",
+        description: "Case resolved (settled, closed, or CFA issued in remarks).",
       };
-    case "CFA Issued":
+    case "Withdrawn":
       return {
-        label: "CFA Issued",
-        pillClass: "bg-rose-50 text-rose-700",
-        dotClass: "bg-rose-600",
-        description:
-          "Certificate to File Action — mediation did not settle; complainant may elevate the case to court or prosecutor.",
-      };
-    case "Referred External":
-      return {
-        label: "Referred External",
+        label: "Withdrawn",
         pillClass: "bg-slate-100 text-slate-700",
         dotClass: "bg-slate-400",
-        description: "Non-resident respondent referred to their home barangay.",
-      };
-    case "Closed":
-      return {
-        label: "Closed",
-        pillClass: "bg-emerald-50/70 text-emerald-800",
-        dotClass: "bg-emerald-500",
-        description: "Verified record closed with no further barangay action required.",
+        description: "Complaint withdrawn by the complainant.",
       };
     case "Voided":
       return {
@@ -116,6 +103,13 @@ export function getPrimaryStatusMeta(entry: BlotterEntry): PrimaryStatusMeta {
         pillClass: "bg-slate-200/80 text-slate-600 line-through",
         dotClass: "bg-slate-500",
         description: "Record voided by the Barangay Captain.",
+      };
+    case "Discarded":
+      return {
+        label: "Discarded",
+        pillClass: "bg-slate-100 text-slate-500 line-through",
+        dotClass: "bg-slate-400",
+        description: "Draft or duplicate entry discarded.",
       };
     default:
       return {
@@ -134,14 +128,15 @@ export interface TrackSublabelMeta {
   description: string;
 }
 
-export function getTrackMeta(track: TriageTrack): TrackSublabelMeta {
-  switch (track) {
+export function getTrackMeta(track: TriageTrack | string): TrackSublabelMeta {
+  const normalized = (track ?? "").trim();
+  switch (normalized) {
     case "Lupon":
       return {
         label: "Lupon",
         textClass: "text-brand-muted",
         dotClass: "bg-brand-navy/55",
-        description: "Handled by Lupon Tagapamayapa (barangay mediation committee).",
+        description: "Referred to Lupon Tagapamayapa (barangay mediation committee).",
       };
     case "Bantay Bayan":
       return {
@@ -150,12 +145,13 @@ export function getTrackMeta(track: TriageTrack): TrackSublabelMeta {
         dotClass: "bg-amber-500/80",
         description: "Immediate barangay tanod / peace-and-order response.",
       };
+    case "Police":
     case "PNP Endorsement":
       return {
-        label: "PNP",
+        label: "Police",
         textClass: "text-brand-muted",
         dotClass: "bg-rose-500/80",
-        description: "Escalated to PNP Mandaluyong (severe offense or unidentified suspect).",
+        description: "Referred to Police / PNP Mandaluyong.",
       };
     case "External Referral":
       return {
@@ -164,25 +160,28 @@ export function getTrackMeta(track: TriageTrack): TrackSublabelMeta {
         dotClass: "bg-slate-400",
         description: "Referred outside Barangay Malamig jurisdiction.",
       };
+    default:
+      return {
+        label: normalized || "External",
+        textClass: "text-brand-muted",
+        dotClass: "bg-slate-400",
+        description: normalized
+          ? `Referred to ${normalized}.`
+          : "Referred to external office.",
+      };
   }
 }
 
 /**
- * Returns the triage track sublabel for a row, or null when the primary status
- * badge already communicates the same information (avoiding redundant wording like
- * "PNP Endorsement" + "Endorsed to PNP" or "External Referral" + "Referred External").
+ * Returns the referral/handling sublabel for a row.
  */
 export function getNonRedundantTrackMeta(
   entry: BlotterEntry,
-  primaryLabel: string
+  _primaryLabel: string
 ): TrackSublabelMeta | null {
-  if (primaryLabel === "Endorsed to PNP" && entry.triageTrack === "PNP Endorsement") {
-    return null;
-  }
-  if (primaryLabel === "Referred External" && entry.triageTrack === "External Referral") {
-    return null;
-  }
-  return getTrackMeta(entry.triageTrack);
+  const target = entry.referredTo?.trim() || entry.triageTrack;
+  if (!target) return null;
+  return getTrackMeta(target);
 }
 
 /** Standalone soft-tint status badge pill (used in table cells and mobile cards). */

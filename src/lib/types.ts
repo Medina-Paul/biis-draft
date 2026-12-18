@@ -3,18 +3,79 @@ export type UserRole = "desk_officer" | "lupon" | "bantay_bayan" | "captain";
 export type TriageTrack =
   | "Bantay Bayan"
   | "Lupon"
+  | "Police"
   | "PNP Endorsement"
   | "External Referral";
 
 export type CaseStatus =
-  | "Active"
-  | "Under Mediation"
-  | "Settled"
-  | "Endorsed to PNP"
-  | "Referred External"
-  | "CFA Issued"
-  | "Closed"
-  | "Voided";
+  | "Draft"
+  | "Pending"
+  | "Referred"
+  | "Resolved"
+  | "Withdrawn"
+  | "Voided"
+  | "Discarded";
+
+export const ALL_CASE_STATUSES: readonly CaseStatus[] = [
+  "Draft",
+  "Pending",
+  "Referred",
+  "Resolved",
+  "Withdrawn",
+  "Voided",
+  "Discarded",
+] as const;
+
+export const INACTIVE_CASE_STATUSES: readonly CaseStatus[] = [
+  "Draft",
+  "Voided",
+  "Discarded",
+] as const;
+
+export function isInactiveCaseStatus(status: CaseStatus): boolean {
+  return status === "Draft" || status === "Voided" || status === "Discarded";
+}
+
+export function normalizeLegacyCaseStatus(
+  rawStatus: string,
+  rawTriageTrack?: string | null,
+  rawReferredTo?: string | null
+): { status: CaseStatus; referredTo?: string } {
+  const existingRef = rawReferredTo?.trim() || undefined;
+  switch (rawStatus) {
+    case "Draft":
+    case "Pending":
+    case "Referred":
+    case "Resolved":
+    case "Withdrawn":
+    case "Voided":
+    case "Discarded":
+      return {
+        status: rawStatus,
+        referredTo:
+          rawStatus === "Referred"
+            ? existingRef ||
+              (rawTriageTrack === "PNP Endorsement"
+                ? "Police"
+                : rawTriageTrack || undefined)
+            : existingRef,
+      };
+    case "Active":
+      return { status: "Pending", referredTo: existingRef };
+    case "Under Mediation":
+      return { status: "Referred", referredTo: existingRef || "Lupon" };
+    case "Endorsed to PNP":
+      return { status: "Referred", referredTo: "Police" };
+    case "Referred External":
+      return { status: "Referred", referredTo: existingRef || "External Referral" };
+    case "Settled":
+    case "CFA Issued":
+    case "Closed":
+      return { status: "Resolved", referredTo: existingRef };
+    default:
+      return { status: "Pending", referredTo: existingRef };
+  }
+}
 
 export interface CaseUpdate {
   id: string;

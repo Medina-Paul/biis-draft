@@ -29,7 +29,13 @@ import { computeRepeatRespondents, nameSimilarity } from "@/lib/fuzzy-match";
 import { MALAMIG_ZONES } from "@/lib/malamig-zones";
 import { can, canViewCase } from "@/lib/permissions";
 import { maskEntryAddress } from "@/lib/privacy";
-import type { AddressParts, CaseStatus, TriageTrack } from "@/lib/types";
+import {
+  ALL_CASE_STATUSES,
+  isInactiveCaseStatus,
+  type AddressParts,
+  type CaseStatus,
+  type TriageTrack,
+} from "@/lib/types";
 
 const PAGE_SIZE_OPTIONS = [5, 10, 25, 50] as const;
 
@@ -206,9 +212,12 @@ function RegistryContent() {
   const initialTrack = searchParams.get("track") ?? "ALL";
 
   const { entries: allEntries, verifiedEntries, activeRole, refreshWorkspace } = useBiis();
-  // Lupon Secretary only sees Under Mediation, Settled and CFA Issued cases.
+  // Lupon Secretary only sees cases with status Referred to Lupon.
   const entries = useMemo(
-    () => allEntries.filter((e) => canViewCase(activeRole, e.status)),
+    () =>
+      allEntries.filter((e) =>
+        canViewCase(activeRole, e.status, e.referredTo, e.triageTrack)
+      ),
     [allEntries, activeRole]
   );
   const canExport = can(activeRole, "export");
@@ -228,13 +237,17 @@ function RegistryContent() {
   const repeatRespondents = useMemo(
     () =>
       canSeeRepeatFlags
-        ? computeRepeatRespondents(verifiedEntries.filter((e) => e.status !== "Voided"))
+        ? computeRepeatRespondents(
+            verifiedEntries.filter((e) => !isInactiveCaseStatus(e.status))
+          )
         : [],
     [canSeeRepeatFlags, verifiedEntries]
   );
 
   const repeatMap = useMemo(() => {
-    const clusters = computeRepeatRespondents(entries.filter((e) => e.status !== "Voided"));
+    const clusters = computeRepeatRespondents(
+      entries.filter((e) => !isInactiveCaseStatus(e.status))
+    );
     const map = new Map<string, number>();
     for (const c of clusters) {
       for (const e of c.entries) {
@@ -249,13 +262,30 @@ function RegistryContent() {
 
     return entries.filter((entry) => {
       if (statusFilter === "Pending Verification") {
-        if (entry.verificationStatus !== "Pending Verification" || entry.status === "Voided") {
+        if (
+          entry.verificationStatus !== "Pending Verification" ||
+          isInactiveCaseStatus(entry.status)
+        ) {
           return false;
         }
       } else if (statusFilter !== "ALL" && entry.status !== statusFilter) {
         return false;
       }
-      if (trackFilter !== "ALL" && entry.triageTrack !== trackFilter) return false;
+      if (trackFilter !== "ALL") {
+        const target = trackFilter.toLowerCase();
+        const ref = (entry.referredTo ?? "").toLowerCase();
+        const trk = (entry.triageTrack ?? "").toLowerCase();
+        const isPoliceMatch =
+          (target === "police" || target === "pnp endorsement") &&
+          (ref === "police" || ref.includes("pnp") || trk === "police" || trk === "pnp endorsement");
+        const isExternalMatch =
+          target === "external referral" &&
+          ((ref !== "" && ref !== "lupon" && !ref.includes("lupon") && ref !== "police" && !ref.includes("pnp") && ref !== "bantay bayan") ||
+            trk === "external referral");
+        if (!isPoliceMatch && !isExternalMatch && ref !== target && trk !== target) {
+          return false;
+        }
+      }
       if (zoneFilter !== "ALL" && entry.locationZone !== zoneFilter) return false;
       if (jurisdictionFilter === "IN" && !entry.withinJurisdiction) return false;
       if (jurisdictionFilter === "OUT" && entry.withinJurisdiction) return false;
@@ -322,22 +352,12 @@ function RegistryContent() {
     }, 1000);
   };
 
-  const statuses: CaseStatus[] = (
-    [
-      "Active",
-      "Under Mediation",
-      "Settled",
-      "Endorsed to PNP",
-      "Referred External",
-      "CFA Issued",
-      "Closed",
-      "Voided",
-    ] as CaseStatus[]
-  ).filter((s) => canViewCase(activeRole, s));
+  const statuses: CaseStatus[] =
+    activeRole === "lupon" ? ["Referred"] : [...ALL_CASE_STATUSES];
   const tracks: TriageTrack[] = [
     "Bantay Bayan",
     "Lupon",
-    "PNP Endorsement",
+    "Police",
     "External Referral",
   ];
 
@@ -532,34 +552,20 @@ function RegistryContent() {
               <>
                 <span
                   className="inline-flex items-center gap-1.5"
-                  title="Case undergoing Lupon mediation proceedings"
+                  title="Cases referred to the Lupon Tagapamayapa for mediation"
                 >
                   <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                  Under Mediation
-                </span>
-                <span
-                  className="inline-flex items-center gap-1.5"
-                  title="Resolved and settled at the barangay"
-                >
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Settled
-                </span>
-                <span
-                  className="inline-flex items-center gap-1.5"
-                  title="Certificate to File Action issued for court or prosecutor filing"
-                >
-                  <span className="w-2 h-2 rounded-full bg-rose-600" />
-                  CFA Issued
+                  Referred (Lupon)
                 </span>
               </>
             ) : (
               <>
                 <span
                   className="inline-flex items-center gap-1.5"
-                  title="Verified record currently open and active"
+                  title="Verified record currently open and pending action"
                 >
                   <span className="w-2 h-2 rounded-full bg-blue-500" />
-                  Active
+                  Pending
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5"
@@ -570,24 +576,24 @@ function RegistryContent() {
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5"
-                  title="Case undergoing Lupon mediation"
+                  title="Referred to Lupon, Police, or external office"
                 >
                   <span className="w-2 h-2 rounded-full bg-indigo-500" />
-                  Under Mediation
+                  Referred
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5"
-                  title="Verified and resolved/settled at the barangay"
+                  title="Case resolved (settled, closed, or CFA issued in remarks)"
                 >
                   <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  Settled
+                  Resolved
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5"
-                  title="Escalated to PNP Mandaluyong or CFA issued"
+                  title="Complaint withdrawn by complainant"
                 >
-                  <span className="w-2 h-2 rounded-full bg-rose-500" />
-                  PNP / CFA
+                  <span className="w-2 h-2 rounded-full bg-slate-400" />
+                  Withdrawn
                 </span>
               </>
             )}
@@ -614,30 +620,30 @@ function RegistryContent() {
                 <li>
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 font-semibold text-[11px] mr-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-blue-500" />
-                    Active
+                    Pending
                   </span>
                   Verified case currently open for barangay action.
                 </li>
                 <li>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[11px] mr-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                    Settled / Closed
-                  </span>
-                  Verified case resolved or closed.
-                </li>
-                <li>
                   <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-semibold text-[11px] mr-1.5">
                     <span className="w-1.5 h-1.5 rounded-full bg-indigo-500" />
-                    Under Mediation
+                    Referred
                   </span>
-                  Scheduled or ongoing Lupon mediation hearings.
+                  Referred to Lupon, Police, or an external office/barangay.
                 </li>
                 <li>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 font-semibold text-[11px] mr-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-rose-500" />
-                    Endorsed to PNP / CFA
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold text-[11px] mr-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    Resolved
                   </span>
-                  Escalated to PNP Mandaluyong or issued Certificate to File Action.
+                  Case resolved (settled, closed, or CFA issued noted in remarks).
+                </li>
+                <li>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 font-semibold text-[11px] mr-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                    Withdrawn / Draft / Discarded / Voided
+                  </span>
+                  Withdrawn by complainant, saved as draft, discarded, or voided by the Captain.
                 </li>
               </ul>
             </div>
@@ -656,8 +662,8 @@ function RegistryContent() {
                   tanod peace-and-order intervention.
                 </li>
                 <li>
-                  <strong className="text-rose-700">• Endorsed to PNP:</strong> Severe offense or
-                  unknown person routed to PNP Mandaluyong.
+                  <strong className="text-rose-700">• Police:</strong> Severe offense or
+                  unknown person referred to Police / PNP Mandaluyong.
                 </li>
                 <li>
                   <strong className="text-slate-700">• External Referral:</strong> Non-resident

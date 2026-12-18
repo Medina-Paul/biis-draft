@@ -34,7 +34,7 @@ export function downloadBlotterCsv(entries: BlotterEntry[], filename: string) {
     "Nature_of_Complaint",
     "Statement_of_Complaint",
     "Within_Jurisdiction",
-    "Triage_Track",
+    "Referred_To",
     "Status",
   ];
 
@@ -59,7 +59,7 @@ export function downloadBlotterCsv(entries: BlotterEntry[], filename: string) {
       e.natureOfComplaint,
       e.statementOfComplaint,
       e.withinJurisdiction ? "TRUE" : "FALSE",
-      e.triageTrack,
+      e.referredTo || e.triageTrack,
       e.status,
     ]
       .map(escapeCsvCell)

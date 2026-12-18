@@ -20,7 +20,8 @@ import {
   type VerticalBarItem,
 } from "@/components/OverviewAnalyticsCard";
 import { BARANGAY_INFO } from "@/lib/malamig-zones";
-import { can } from "@/lib/permissions";
+import { can, isLuponReferral } from "@/lib/permissions";
+import { isInactiveCaseStatus } from "@/lib/types";
 import {
   assessDataQuality,
   computeThresholdFlags,
@@ -71,28 +72,36 @@ export default function DashboardPage() {
   }, [entries]);
 
   const scopedEntries = useMemo(() => {
-    const activeSet = entries.filter((e) => e.status !== "Voided");
+    const activeSet = entries.filter((e) => !isInactiveCaseStatus(e.status));
     if (selectedMonth === "ALL") return activeSet;
     return activeSet.filter((e) => getMonthKey(e.dateFiled) === selectedMonth);
   }, [entries, selectedMonth]);
 
   const stats = useMemo(() => {
+    const isPoliceRef = (e: (typeof scopedEntries)[number]) => {
+      const ref = (e.referredTo ?? "").toLowerCase();
+      return (
+        ref === "police" ||
+        ref.includes("pnp") ||
+        e.triageTrack === "Police" ||
+        e.triageTrack === "PNP Endorsement"
+      );
+    };
     const total = scopedEntries.length;
-    const active = scopedEntries.filter(
-      (e) => e.status === "Active" || e.status === "Under Mediation"
-    ).length;
+    const active = scopedEntries.filter((e) => e.status === "Pending").length;
     const luponPending = scopedEntries.filter(
-      (e) => e.triageTrack === "Lupon" && ["Active", "Under Mediation"].includes(e.status)
+      (e) => e.status === "Referred" && isLuponReferral(e.referredTo, e.triageTrack)
     ).length;
     const pnpEndorsed = scopedEntries.filter(
-      (e) => e.triageTrack === "PNP Endorsement"
+      (e) => e.status === "Referred" && isPoliceRef(e)
     ).length;
     const externalRef = scopedEntries.filter(
-      (e) => !e.withinJurisdiction || e.triageTrack === "External Referral"
+      (e) =>
+        e.status === "Referred" &&
+        !isLuponReferral(e.referredTo, e.triageTrack) &&
+        !isPoliceRef(e)
     ).length;
-    const settled = scopedEntries.filter(
-      (e) => e.status === "Settled" || e.status === "Closed"
-    ).length;
+    const settled = scopedEntries.filter((e) => e.status === "Resolved").length;
 
     return { total, active, luponPending, pnpEndorsed, externalRef, settled };
   }, [scopedEntries]);
@@ -110,7 +119,7 @@ export default function DashboardPage() {
 
   const monthlyTrend = useMemo(() => {
     const map = new Map<string, number>();
-    for (const e of entries.filter((item) => item.status !== "Voided")) {
+    for (const e of entries.filter((item) => !isInactiveCaseStatus(item.status))) {
       const key = getMonthKey(e.dateFiled);
       map.set(key, (map.get(key) ?? 0) + 1);
     }
@@ -246,35 +255,35 @@ export default function DashboardPage() {
     },
     {
       code: "02",
-      label: "Active / Open",
+      label: "Pending",
       value: stats.active,
-      sub: "Awaiting resolution",
+      sub: "Awaiting referral or resolution",
       accent: "border-t-brand-navy",
-      href: "/blotter?status=Active",
+      href: "/blotter?status=Pending",
     },
     {
       code: "03",
-      label: "Pending Lupon",
+      label: "Referred to Lupon",
       value: stats.luponPending,
       sub: "Mediation hearings",
       accent: "border-t-[#D97706]",
-      href: "/blotter?status=Under%20Mediation",
+      href: "/blotter?status=Referred&track=Lupon",
     },
     {
       code: "04",
-      label: "PNP Endorsed",
+      label: "Referred to Police",
       value: stats.pnpEndorsed,
       sub: "Severe / Unknown person",
       accent: "border-t-[#C24470]",
-      href: "/blotter?status=Endorsed%20to%20PNP",
+      href: "/blotter?status=Referred&track=Police",
     },
     {
       code: "05",
       label: "External Referrals",
       value: stats.externalRef,
-      sub: "Non-resident respondents",
+      sub: "Other offices / barangays",
       accent: "border-t-brand-muted",
-      href: "/blotter?status=Referred%20External",
+      href: "/blotter?status=Referred&track=External%20Referral",
     },
   ];
 
@@ -625,11 +634,11 @@ export default function DashboardPage() {
           <tbody>
             {[
               ["Total verified blotters", stats.total],
-              ["Active / open", stats.active],
-              ["Pending Lupon", stats.luponPending],
-              ["Case status: Endorsed to PNP / PNP track", stats.pnpEndorsed],
+              ["Pending", stats.active],
+              ["Referred to Lupon", stats.luponPending],
+              ["Referred to Police", stats.pnpEndorsed],
               ["External referrals", stats.externalRef],
-              ["Settled or closed", stats.settled],
+              ["Resolved", stats.settled],
               ["Pending verification (not counted)", pendingVerificationCount],
             ].map(([label, value]) => (
               <tr key={String(label)} className="border-b border-black">

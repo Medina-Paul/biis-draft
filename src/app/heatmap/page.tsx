@@ -13,6 +13,7 @@ import {
   type ZoneSummaryRow,
 } from "@/lib/heatmap-scale";
 import { can } from "@/lib/permissions";
+import { isInactiveCaseStatus } from "@/lib/types";
 
 const MalamigLeafletMap = dynamic(
   () => import("@/components/MalamigLeafletMap"),
@@ -83,7 +84,7 @@ export default function HotspotMapPage() {
 
   const filteredEntries = useMemo(() => {
     return entries.filter((e) => {
-      if (e.status === "Voided" || !e.withinJurisdiction) return false;
+      if (isInactiveCaseStatus(e.status) || !e.withinJurisdiction) return false;
       if (categoryFilter !== "ALL" && e.natureOfComplaint !== categoryFilter) return false;
       if (monthFilter !== "ALL" && !e.incidentDate.startsWith(monthFilter)) return false;
       if (timeWindow !== "ALL" && classifyTimeWindow(e.incidentTime) !== timeWindow) {

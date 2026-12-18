@@ -1117,7 +1117,7 @@ export default function AdminAuditPage() {
                 </tbody>
               </table>
               <p className="px-5 py-3 text-[11px] text-brand-muted border-t border-brand-rule bg-slate-50/70">
-                Note: Lupon Secretary only views and updates cases that are Under Mediation, Settled, or CFA Issued.
+                Note: Lupon Secretary only views cases with status Referred to Lupon, and can set them to Resolved or Withdrawn with remarks.
               </p>
             </div>
           </div>

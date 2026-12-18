@@ -1,27 +1,29 @@
 import { asc, desc, inArray } from "drizzle-orm";
 import { db, schema } from "@/db";
-import type {
-  BlotterEntry,
-  CaseUpdate,
-  CorrectionRecord,
-  StatusHistoryItem,
-  UserRole,
+import {
+  normalizeLegacyCaseStatus,
+  type BlotterEntry,
+  type CaseUpdate,
+  type CorrectionRecord,
+  type StatusHistoryItem,
+  type UserRole,
 } from "@/lib/types";
-import { LUPON_CASE_STATUSES } from "@/lib/permissions";
+import { canViewCase } from "@/lib/permissions";
 import { getBlotterScanUrl } from "./storage";
 
 export async function fetchAllBlotterEntries(role?: UserRole): Promise<BlotterEntry[]> {
+  const allRows = await db
+    .select()
+    .from(schema.blotterEntries)
+    .orderBy(desc(schema.blotterEntries.entryNo));
+
   const rows =
     role === "lupon"
-      ? await db
-          .select()
-          .from(schema.blotterEntries)
-          .where(inArray(schema.blotterEntries.status, LUPON_CASE_STATUSES))
-          .orderBy(desc(schema.blotterEntries.entryNo))
-      : await db
-          .select()
-          .from(schema.blotterEntries)
-          .orderBy(desc(schema.blotterEntries.entryNo));
+      ? allRows.filter((r) => {
+          const norm = normalizeLegacyCaseStatus(r.status, r.triageTrack, r.referredTo);
+          return canViewCase("lupon", norm.status, norm.referredTo, r.triageTrack);
+        })
+      : allRows;
 
   if (rows.length === 0) return [];
 
@@ -99,6 +101,8 @@ export async function fetchAllBlotterEntries(role?: UserRole): Promise<BlotterEn
         ? (await getBlotterScanUrl(r.scanObjectKey)) ?? r.scanImageDataUrl ?? undefined
         : r.scanImageDataUrl ?? undefined;
 
+      const normalized = normalizeLegacyCaseStatus(r.status, r.triageTrack, r.referredTo);
+
       return {
         id: r.id,
         entryNo: r.entryNo,
@@ -125,8 +129,8 @@ export async function fetchAllBlotterEntries(role?: UserRole): Promise<BlotterEn
         statementOfComplaint: r.statementOfComplaint,
         withinJurisdiction: r.withinJurisdiction,
         triageTrack: r.triageTrack,
-        status: r.status,
-        referredTo: r.referredTo ?? undefined,
+        status: normalized.status,
+        referredTo: normalized.referredTo,
         sourceMode: r.sourceMode,
         scanImageDataUrl: scanUrl,
         scanObjectKey: r.scanObjectKey ?? undefined,
