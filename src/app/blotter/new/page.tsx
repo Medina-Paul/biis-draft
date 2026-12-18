@@ -1447,13 +1447,13 @@ export default function EncodeBlotterPage() {
                     {match.status === "Pending" ? (
                       <button
                         type="button"
-                        onClick={async () => {
-                          await recordMatchVerification({
+                        onClick={() => {
+                          recordMatchVerification({
                             matchedEntryId: match.id,
                             personMatch: "same_person",
                             incidentMatch: "same_incident",
                             notes: "Verified as same incident during intake; adding supplementary info.",
-                          });
+                          }).catch(() => {});
                           router.push(`/blotter/${match.id}?tab=supplementary`);
                         }}
                         className="shrink-0 h-9 px-3.5 rounded-md bg-brand-navy hover:bg-brand-royal text-white text-xs font-semibold inline-flex items-center justify-center whitespace-nowrap transition-colors cursor-pointer"
@@ -1519,14 +1519,14 @@ export default function EncodeBlotterPage() {
               <button
                 type="button"
                 disabled={!confirmedSeparateIncident}
-                onClick={async () => {
+                onClick={() => {
                   if (sameIncidentMatches[0]) {
-                    await recordMatchVerification({
+                    recordMatchVerification({
                       matchedEntryId: sameIncidentMatches[0].entry.id,
                       personMatch: matchPersonChoice,
                       incidentMatch: "different_incident",
                       notes: "Verified as separate incident before creating new draft.",
-                    });
+                    }).catch(() => {});
                   }
                   setShowSimilarModal(false);
                   setShowReviewModal(true);

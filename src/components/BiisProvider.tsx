@@ -531,17 +531,21 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
   const recordMatchVerification: BiisContextValue["recordMatchVerification"] = async (
     payload
   ) => {
-    const res = await fetch("/api/record-matches", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) {
-      return { ok: false, error: data.error || "Could not save match verification." };
+    try {
+      const res = await fetch("/api/record-matches", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        return { ok: false, error: data.error || "Could not save match verification." };
+      }
+      appendAudit(data.audit);
+      return { ok: true };
+    } catch {
+      return { ok: false, error: "Could not reach match verification endpoint." };
     }
-    appendAudit(data.audit);
-    return { ok: true };
   };
 
   const confirmAddress = async (id: string): Promise<boolean> => {
