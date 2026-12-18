@@ -317,20 +317,31 @@ export function BiisProvider({ children }: { children: React.ReactNode }) {
     input: NewBlotterInput,
     opts?: { onDateError?: (message: string) => void }
   ): Promise<BlotterEntry | null> => {
-    const res = await fetch("/api/blotters", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(input),
-    });
-    const data = await res.json();
-    if (!res.ok || !data.ok) {
-      // The server rejected the dates (for example, the device clock is ahead of Philippine time).
-      if (data?.fieldErrors && typeof data.error === "string") opts?.onDateError?.(data.error);
+    try {
+      const res = await fetch("/api/blotters", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(input),
+      });
+      const text = await res.text();
+      let data: { ok?: boolean; entry?: BlotterEntry; audit?: AuditLogEntry; error?: string } = {};
+      try {
+        data = JSON.parse(text);
+      } catch {
+        opts?.onDateError?.(`Server error (${res.status}). Please retry.`);
+        return null;
+      }
+      if (!res.ok || !data.ok || !data.entry) {
+        if (typeof data?.error === "string") opts?.onDateError?.(data.error);
+        return null;
+      }
+      setEntries((prev) => [data.entry!, ...prev]);
+      appendAudit(data.audit);
+      return data.entry;
+    } catch {
+      opts?.onDateError?.("Network error while saving draft. Please retry.");
       return null;
     }
-    setEntries((prev) => [data.entry, ...prev]);
-    appendAudit(data.audit);
-    return data.entry as BlotterEntry;
   };
 
   const verifyEntry = async (id: string) => {

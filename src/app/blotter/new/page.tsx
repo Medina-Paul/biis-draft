@@ -489,53 +489,56 @@ export default function EncodeBlotterPage() {
     setSaving(true);
     setSaveError(null);
     let serverDateMessage: string | null = null;
-    const created = await addEntry({
-      logbookRef,
-      dateFiled,
-      complainantName,
-      age: age ? Number.parseInt(age, 10) || null : null,
-      sex,
-      civilStatus,
-      complainantAddress,
-      complainantAddressParts: complainantParts,
-      complainantContact,
-      respondentName: isUnidentified ? "UNKNOWN" : respondentName,
-      isUnidentified,
-      respondentAddress,
-      respondentAddressParts: respondentParts,
-      respondentContact,
-      respondentIsResident,
-      incidentDate,
-      incidentTime,
-      placeOfIncident,
-      placeOfIncidentParts: placeParts,
-      locationZone: withinJurisdiction ? locationZone : "Outside Barangay Malamig",
-      natureOfComplaint: finalNature,
-      statementOfComplaint,
-      withinJurisdiction,
-      triageTrack,
-      status: "Draft",
-      saveAsDraft: true,
-      referredTo: derivedReferredTo,
-      sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
-      scanImageDataUrl: scanObjectKey ? undefined : (scanPreviewUrl || undefined),
-      scanObjectKey,
-      verificationStatus: verificationForSave,
-    }, {
-      onDateError: (message) => {
-        serverDateMessage = message;
-      },
-    });
-    if (!created) {
-      setSaveError(
-        serverDateMessage ??
-          "Could not save blotter record. Verify your connection and permissions, then retry."
-      );
+    try {
+      const created = await addEntry({
+        logbookRef,
+        dateFiled,
+        complainantName,
+        age: age ? Number.parseInt(age, 10) || null : null,
+        sex,
+        civilStatus,
+        complainantAddress,
+        complainantAddressParts: complainantParts,
+        complainantContact,
+        respondentName: isUnidentified ? "UNKNOWN" : respondentName,
+        isUnidentified,
+        respondentAddress,
+        respondentAddressParts: respondentParts,
+        respondentContact,
+        respondentIsResident,
+        incidentDate,
+        incidentTime,
+        placeOfIncident,
+        placeOfIncidentParts: placeParts,
+        locationZone: withinJurisdiction ? locationZone : "Outside Barangay Malamig",
+        natureOfComplaint: finalNature,
+        statementOfComplaint,
+        withinJurisdiction,
+        triageTrack,
+        status: "Draft",
+        saveAsDraft: true,
+        referredTo: derivedReferredTo,
+        sourceMode: ocrMode && ocrExtractedFlag ? "ocr_assisted" : "manual",
+        scanImageDataUrl: scanObjectKey ? undefined : (scanPreviewUrl || undefined),
+        scanObjectKey,
+        verificationStatus: verificationForSave,
+      }, {
+        onDateError: (message) => {
+          serverDateMessage = message;
+        },
+      });
+      if (!created) {
+        setSaveError(
+          serverDateMessage ??
+            "Could not save blotter record. Verify your connection and permissions, then retry."
+        );
+        return;
+      }
+      setShowReviewModal(false);
+      router.push(`/blotter/${created.id}`);
+    } finally {
       setSaving(false);
-      return;
     }
-    setShowReviewModal(false);
-    router.push(`/blotter/${created.id}`);
   };
 
   return (
