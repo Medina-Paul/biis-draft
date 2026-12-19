@@ -32,6 +32,7 @@ export function buildMaskedBlotterCsv(entries: BlotterEntry[]): string {
     "Within_Jurisdiction",
     "Referred_To",
     "Status",
+    "Recorded_By",
   ];
 
   const rows = entries.map((e) =>
@@ -57,6 +58,7 @@ export function buildMaskedBlotterCsv(entries: BlotterEntry[]): string {
       e.withinJurisdiction ? "TRUE" : "FALSE",
       e.referredTo || e.triageTrack,
       e.status,
+      e.encodedBy,
     ]
       .map(escapeCsvCell)
       .join(",")

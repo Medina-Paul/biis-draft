@@ -1238,14 +1238,14 @@ export default function BlotterDetailPage() {
                   >
                     Referred to: {entry.referredTo || entry.triageTrack}
                   </span>
-                ) : (
+                ) : entry.encodedBy ? (
                   <span
-                    title={`Assisted / encoded by ${entry.encodedBy}`}
+                    title={`Recorded by ${entry.encodedBy}`}
                     className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-semibold leading-tight"
                   >
-                    Assisted by: {entry.encodedBy}
+                    Recorded by: {entry.encodedBy}
                   </span>
-                )}
+                ) : null}
 
                 {entry.addressNeedsReview && canVerify && (
                   <span className="inline-flex items-center gap-1.5">
@@ -1812,7 +1812,7 @@ export default function BlotterDetailPage() {
 
             {/* Muted Footer */}
             <footer className="pt-3 border-t border-brand-rule/80 flex flex-wrap items-center justify-between gap-2 text-xs text-brand-muted">
-              <span>Encoded by: {entry.encodedBy}</span>
+              <span>{entry.encodedBy ? `Recorded by: ${entry.encodedBy}` : ""}</span>
               <span>Encoded on {formatReadableDate(entry.dateFiled)}</span>
             </footer>
           </section>
@@ -1924,7 +1924,7 @@ export default function BlotterDetailPage() {
                 <p className="font-bold uppercase mb-10">Certified True Digital Extract:</p>
                 <div className="border-t border-black pt-1">
                   <p className="font-bold">{entry.encodedBy}</p>
-                  <p>Desk Officer / Encoder · Barangay Malamig</p>
+                  <p>Recorded by · Barangay Malamig</p>
                 </div>
               </div>
               <div>

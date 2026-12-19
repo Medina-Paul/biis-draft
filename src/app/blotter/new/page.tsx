@@ -15,7 +15,7 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { useBiis } from "@/components/BiisProvider";
+import { ROLE_META, useBiis } from "@/components/BiisProvider";
 import { StatusBadge, TrackBadge, VerificationBadge } from "@/components/StatusBadge";
 import { AddressFields } from "@/components/AddressFields";
 import {
@@ -63,6 +63,11 @@ export default function EncodeBlotterPage() {
   const router = useRouter();
   const { currentUser, entries, settings, addEntry, recordMatchVerification, nextEntryNumber } =
     useBiis();
+
+  // Display only. The server sets encodedBy from the signed-in staff profile.
+  const recordedByLabel = currentUser
+    ? `${currentUser.fullName} · ${ROLE_META[currentUser.role].label.split(" / ")[0]}`
+    : "Authorized Staff";
 
   // Philippine date and time (Asia/Manila), never UTC or the device's own time zone.
   // Recomputed on every render so it stays correct across midnight.
@@ -746,6 +751,17 @@ export default function EncodeBlotterPage() {
             </div>
 
             <div className="p-6 space-y-8">
+              {/* Recorded by (read-only; the server stores the signed-in staff as encodedBy) */}
+              <div>
+                <span className="swiss-label block mb-1.5">Recorded by</span>
+                <div
+                  aria-label="Recorded by"
+                  className="w-full min-h-10 px-3 py-2 bg-brand-gray border border-brand-rule text-sm font-bold text-brand-navy flex items-center"
+                >
+                  {recordedByLabel}
+                </div>
+              </div>
+
               {/* SECTION 01: Date & Physical Logbook Reference */}
               <div>
                 <div className="flex items-center justify-between pb-2 border-b border-brand-rule mb-4">
@@ -1577,11 +1593,9 @@ export default function EncodeBlotterPage() {
                   </span>
                 </div>
                 <div>
-                  <span className="swiss-label block">Assisted By & Status</span>
+                  <span className="swiss-label block">Recorded by & Status</span>
                   <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                    <span className="font-bold text-brand-navy">
-                      {currentUser?.fullName ?? "Authorized Staff"}
-                    </span>
+                    <span className="font-bold text-brand-navy">{recordedByLabel}</span>
                     <StatusBadge status="Draft" />
                   </div>
                 </div>

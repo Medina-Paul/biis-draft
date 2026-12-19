@@ -206,7 +206,7 @@ export function getResolvedByName(entry: BlotterEntry): string | null {
  * Returns the handler/resolver/referral sublabel for a row:
  * - Resolved / Withdrawn -> "By <Staff Full Name>"
  * - Referred -> "To <Referral Office>"
- * - Pending / Draft -> "By <Encoded By Staff Full Name>"
+ * - Pending / Draft -> "Recorded by <Staff Full Name>"
  */
 export function getNonRedundantTrackMeta(
   entry: BlotterEntry,
@@ -239,10 +239,10 @@ export function getNonRedundantTrackMeta(
 
   if (entry.encodedBy) {
     return {
-      label: `By ${entry.encodedBy}`,
+      label: `Recorded by ${entry.encodedBy}`,
       textClass: "text-brand-muted",
       dotClass: "bg-brand-navy/55",
-      description: `Encoded / assisted by ${entry.encodedBy}.`,
+      description: `Recorded by ${entry.encodedBy}.`,
     };
   }
 

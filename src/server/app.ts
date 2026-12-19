@@ -76,9 +76,16 @@ function redactForBantayBayan(entries: BlotterEntry[]): BlotterEntry[] {
     complainantAddressParts: undefined,
     respondentAddressParts: undefined,
     placeOfIncidentParts: undefined,
+    // Staff identities (recorder, verifier, and anyone named in per-entry
+    // confirmations / requests / notes) are never shown to Bantay Bayan.
+    encodedBy: "",
+    verifiedBy: undefined,
     updates: [],
     statusHistory: [],
     corrections: [],
+    correctionRequests: [],
+    confirmations: [],
+    supplementaryInfo: [],
   }));
 }
 
